@@ -52,21 +52,21 @@ export function exportInventory(items: InventoryItem[]) {
 export function exportBorrows(requests: BorrowRequest[]) {
   const rows = requests.flatMap(r =>
     r.items.map(i => ({
-      'Ref ID':          r.id.slice(0, 8),
-      'Borrower':        r.borrowerName,
-      'Department':      r.borrowerDepartment,
-      'Contact':         r.borrowerContact,
-      'Item':            i.itemName,
-      'Category':        i.category,
-      'Inventory No.':   i.inventoryNumber,
-      'Serial No.':      i.serialNumber,
-      'Quantity':        i.quantity,
-      'Borrow Date':     r.borrowDate,
-      'Due Date':        r.returnDate || 'Not set',
-      'Status':          r.status,
+      'Ref ID':           r.id.slice(0, 8),
+      'Borrower':         r.borrowerName,
+      'Department':       r.borrowerDepartment,
+      'Contact':          r.borrowerContact,
+      'Item':             i.itemName,
+      'Category':         i.category,
+      'Inventory No.':    i.inventoryNumber,
+      'Serial No.':       i.serialNumber,
+      'Quantity':         i.quantity,
+      'Borrow Date':      r.borrowDate,
+      'Due Date':         r.returnDate || 'Not set',
+      'Status':           r.status,
       'Return Condition': r.returnCondition || '',
-      'Return Notes':    r.returnNotes || '',
-      'Notes':           r.notes,
+      'Return Notes':     r.returnNotes || '',
+      'Notes':            r.notes,
     }))
   );
 
@@ -74,28 +74,27 @@ export function exportBorrows(requests: BorrowRequest[]) {
   sheet(wb, 'Borrow Requests', rows, [
     { wch: 10 }, { wch: 24 }, { wch: 20 }, { wch: 16 },
     { wch: 30 }, { wch: 14 }, { wch: 16 }, { wch: 16 },
-    { wch: 8 }, { wch: 14 }, { wch: 14 }, { wch: 10 },
+    { wch: 8  }, { wch: 14 }, { wch: 14 }, { wch: 10 },
     { wch: 14 }, { wch: 30 }, { wch: 24 },
   ]);
   download(wb, `borrow-requests-${today()}.xlsx`);
 }
 
 // ─── Vehicles ─────────────────────────────────────────────────────────────────
+// assignedDriver REMOVED
 
 export function exportVehicles(vehicles: Vehicle[]) {
   const rows = vehicles.map(v => ({
-    'Vehicle Name':  v.name,
-    'Plate Number':  v.plateNumber,
-    'Type':          v.type,
-    'Year':          v.year,
-    'Assigned Driver': v.assignedDriver || '',
-    'Notes':         v.notes,
+    'Vehicle Name': v.name,
+    'Plate Number': v.plateNumber,
+    'Type':         v.type,
+    'Year':         v.year,
+    'Notes':        v.notes,
   }));
 
   const wb = XLSX.utils.book_new();
   sheet(wb, 'Vehicles', rows, [
-    { wch: 24 }, { wch: 14 }, { wch: 14 }, { wch: 8 },
-    { wch: 24 }, { wch: 30 },
+    { wch: 24 }, { wch: 14 }, { wch: 14 }, { wch: 8 }, { wch: 30 },
   ]);
   download(wb, `vehicles-${today()}.xlsx`);
 }
@@ -126,19 +125,19 @@ export function exportVehicleExpenses(expenses: VehicleExpense[]) {
 
 export function exportVendorReturns(returns: VendorReturn[]) {
   const rows = returns.map(r => ({
-    'Item Name':       r.itemName,
-    'Inventory No.':   r.inventoryNumber,
-    'Serial No.':      r.serialNumber,
-    'Category':        r.category,
-    'Item Value (₱)':  r.itemValue ?? '',
-    'Vendor Name':     r.vendorName,
-    'Vendor Contact':  r.vendorContact,
-    'Vendor Address':  r.vendorAddress,
-    'Return Date':     r.returnDate,
-    'Reason':          r.reason,
-    'Notes':           r.notes,
-    'Proof Photos':    r.proofPhotoUrls.length,
-    'Processed By':    r.adminName,
+    'Item Name':      r.itemName,
+    'Inventory No.':  r.inventoryNumber,
+    'Serial No.':     r.serialNumber,
+    'Category':       r.category,
+    'Item Value (₱)': r.itemValue ?? '',
+    'Vendor Name':    r.vendorName,
+    'Vendor Contact': r.vendorContact,
+    'Vendor Address': r.vendorAddress,
+    'Return Date':    r.returnDate,
+    'Reason':         r.reason,
+    'Notes':          r.notes,
+    'Proof Photos':   r.proofPhotoUrls.length,
+    'Processed By':   r.adminName,
   }));
 
   const wb = XLSX.utils.book_new();
@@ -154,11 +153,13 @@ export function exportVendorReturns(returns: VendorReturn[]) {
 
 export function exportHistory(logs: AdminHistory[]) {
   const rows = logs.map(l => ({
-    'Action':        l.action,
-    'Item Name':     l.itemName || '',
-    'Details':       l.details || '',
-    'Performed By':  l.adminName || '',
-    'Date & Time':   l.timestamp?.toDate ? l.timestamp.toDate().toISOString() : (l.timestamp?.toString() || ''),
+    'Action':       l.action,
+    'Item Name':    l.itemName || '',
+    'Details':      l.details || '',
+    'Performed By': l.adminName || '',
+    'Date & Time':  l.timestamp?.toDate
+      ? l.timestamp.toDate().toISOString()
+      : (l.timestamp?.toString() || ''),
   }));
 
   const wb = XLSX.utils.book_new();

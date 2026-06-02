@@ -3,6 +3,7 @@ import {
   onSnapshot, query, where, orderBy, serverTimestamp,
   writeBatch, increment, Unsubscribe, DocumentData, QuerySnapshot,
   getDoc, getDocs, arrayUnion, arrayRemove,
+  setDoc, deleteField, collectionGroup,
 } from 'firebase/firestore';
 import { db } from './firebaseConfig';
 import {
@@ -14,6 +15,9 @@ import {
   VehicleExpense,
   CustomCategory,
   VendorReturn,
+  VehiclePOL,
+  POLTransaction,
+  VehicleUsage,
 } from '../types/inventory';
 
 // ─── Snapshot helpers ─────────────────────────────────────────────────────────
@@ -92,7 +96,7 @@ export function subscribeCategories(cb: (cats: CustomCategory[]) => void): Unsub
     s => cb(s.docs.map(d => ({
       ...d.data(),
       id: d.id,
-      subCategories: d.data().subCategories || [],   // ← safe default for old docs without this field
+      subCategories: d.data().subCategories || [],
     } as CustomCategory)))
   );
 }
@@ -101,47 +105,33 @@ export async function addCategory(name: string, adminName: string): Promise<stri
   const trimmed = name.trim();
   const ref = await addDoc(collection(db, 'categories'), {
     name: trimmed,
-    subCategories: [],             // ← initialise empty
+    subCategories: [],
     createdAt: serverTimestamp(),
   });
   await logHistory({
-    action: 'add',
-    itemId: ref.id,
-    itemName: trimmed,
-    adminName,
+    action: 'add', itemId: ref.id, itemName: trimmed, adminName,
     details: `Added inventory category: "${trimmed}"`,
   });
   return ref.id;
 }
 
 export async function updateCategory(
-  id: string,
-  oldName: string,
-  newName: string,
-  adminName: string
+  id: string, oldName: string, newName: string, adminName: string
 ): Promise<void> {
   const trimmed = newName.trim();
   await updateDoc(doc(db, 'categories', id), { name: trimmed });
   await logHistory({
-    action: 'update',
-    itemId: id,
-    itemName: trimmed,
-    adminName,
+    action: 'update', itemId: id, itemName: trimmed, adminName,
     details: `Renamed category: "${oldName}" → "${trimmed}"`,
   });
 }
 
 export async function deleteCategory(
-  id: string,
-  name: string,
-  adminName: string
+  id: string, name: string, adminName: string
 ): Promise<void> {
   await deleteDoc(doc(db, 'categories', id));
   await logHistory({
-    action: 'delete',
-    itemId: id,
-    itemName: name,
-    adminName,
+    action: 'delete', itemId: id, itemName: name, adminName,
     details: `Deleted inventory category: "${name}"`,
   });
 }
@@ -149,121 +139,79 @@ export async function deleteCategory(
 // ─── Sub-category writes ──────────────────────────────────────────────────────
 
 export async function addSubCategory(
-  categoryId: string,
-  categoryName: string,
-  subName: string,
-  adminName: string
+  categoryId: string, categoryName: string, subName: string, adminName: string
 ): Promise<void> {
   const trimmed = subName.trim();
-  await updateDoc(doc(db, 'categories', categoryId), {
-    subCategories: arrayUnion(trimmed),
-  });
+  await updateDoc(doc(db, 'categories', categoryId), { subCategories: arrayUnion(trimmed) });
   await logHistory({
-    action: 'update',
-    itemId: categoryId,
-    itemName: categoryName,
-    adminName,
+    action: 'update', itemId: categoryId, itemName: categoryName, adminName,
     details: `Added sub-category "${trimmed}" under "${categoryName}"`,
   });
 }
 
 export async function deleteSubCategory(
-  categoryId: string,
-  categoryName: string,
-  subName: string,
-  adminName: string
+  categoryId: string, categoryName: string, subName: string, adminName: string
 ): Promise<void> {
-  await updateDoc(doc(db, 'categories', categoryId), {
-    subCategories: arrayRemove(subName),
-  });
+  await updateDoc(doc(db, 'categories', categoryId), { subCategories: arrayRemove(subName) });
   await logHistory({
-    action: 'update',
-    itemId: categoryId,
-    itemName: categoryName,
-    adminName,
+    action: 'update', itemId: categoryId, itemName: categoryName, adminName,
     details: `Deleted sub-category "${subName}" from "${categoryName}"`,
   });
 }
 
 export async function renameSubCategory(
-  categoryId: string,
-  categoryName: string,
-  oldName: string,
-  newName: string,
-  adminName: string
+  categoryId: string, categoryName: string,
+  oldName: string, newName: string, adminName: string
 ): Promise<void> {
   const trimmed = newName.trim();
-  // Firestore has no atomic array-element rename — remove old, add new
   const batch = writeBatch(db);
   const ref = doc(db, 'categories', categoryId);
   batch.update(ref, { subCategories: arrayRemove(oldName) });
   batch.update(ref, { subCategories: arrayUnion(trimmed) });
   await batch.commit();
   await logHistory({
-    action: 'update',
-    itemId: categoryId,
-    itemName: categoryName,
-    adminName,
+    action: 'update', itemId: categoryId, itemName: categoryName, adminName,
     details: `Renamed sub-category "${oldName}" → "${trimmed}" under "${categoryName}"`,
   });
 }
 
 // ─── Serial number validation helpers ─────────────────────────────────────────
 
-/**
- * Strips all characters that are not alphanumeric, spaces, or hyphens.
- * Use as an onChange sanitizer on serial number inputs.
- */
 export function sanitizeSerialNumber(value: string): string {
   return value.replace(/[^a-zA-Z0-9 \-]/g, '');
 }
 
-/**
- * Checks whether a serial number is already used by another inventory item.
- * Comparison is case-insensitive. Empty serials are always allowed.
- *
- * @param serial      The serial to check
- * @param excludeId   The id of the item being edited (to exclude itself)
- * @param allItems    Current inventory list (from subscription)
- */
 export function isSerialDuplicate(
-  serial: string,
-  excludeId: string | null,
-  allItems: InventoryItem[]
+  serial: string, excludeId: string | null, allItems: InventoryItem[]
 ): boolean {
   if (!serial.trim()) return false;
   const lower = serial.trim().toLowerCase();
   return allItems.some(
-    item =>
-      item.id !== excludeId &&
+    item => item.id !== excludeId &&
       item.serialNumber?.trim().toLowerCase() === lower
   );
 }
 
-// ─── Admin history ─────────────────────────────────────────────────────────────
+// ─── Admin history ────────────────────────────────────────────────────────────
 
 async function logHistory(entry: Omit<AdminHistory, 'id' | 'timestamp'>): Promise<void> {
   await addDoc(collection(db, 'adminHistory'), { ...entry, timestamp: serverTimestamp() });
 }
 
-// ─── Inventory writes ──────────────────────────────────────────────────────────
+// ─── Inventory writes ─────────────────────────────────────────────────────────
 
 export async function addInventoryItem(
-  data: Omit<InventoryItem, 'id' | 'createdAt'>,
-  adminName: string
+  data: Omit<InventoryItem, 'id' | 'createdAt'>, adminName: string
 ): Promise<string> {
   const imageUrls = normaliseImageUrls(data.imageUrls, data.imageUrl);
   const imageUrl  = imageUrls[0] ?? null;
-
   const ref = await addDoc(collection(db, 'inventory'), {
     ...data,
     isConsumable: data.isConsumable ?? false,
     subCategory:  data.subCategory ?? '',
-    imageUrl,
-    imageUrls,
+    imageUrl, imageUrls,
     createdAt: serverTimestamp(),
   });
-
   await logHistory({
     action: 'add', itemId: ref.id, itemName: data.name, adminName,
     details: `Added: ${data.name} (${data.inventoryNumber || 'no inv no.'})${data.isConsumable ? ' [Consumable]' : ''}`,
@@ -278,13 +226,7 @@ export async function updateInventoryItem(
 ): Promise<void> {
   const imageUrls = normaliseImageUrls(data.imageUrls, data.imageUrl ?? null);
   const imageUrl  = imageUrls[0] ?? null;
-
-  await updateDoc(doc(db, 'inventory', itemId), {
-    ...data,
-    imageUrl,
-    imageUrls,
-  } as DocumentData);
-
+  await updateDoc(doc(db, 'inventory', itemId), { ...data, imageUrl, imageUrls } as DocumentData);
   await logHistory({ action: 'update', itemId, itemName, adminName, details: `Updated: ${itemName}` });
 }
 
@@ -298,8 +240,7 @@ export async function deleteInventoryItem(
 // ─── Image normalisation helper ───────────────────────────────────────────────
 
 function normaliseImageUrls(
-  imageUrls: string[] | undefined,
-  imageUrl: string | null
+  imageUrls: string[] | undefined, imageUrl: string | null
 ): string[] {
   const base = Array.isArray(imageUrls) ? imageUrls : [];
   if (base.length === 0 && imageUrl) return [imageUrl];
@@ -309,8 +250,7 @@ function normaliseImageUrls(
 // ─── Vehicle writes ───────────────────────────────────────────────────────────
 
 export async function addVehicle(
-  data: Omit<Vehicle, 'id' | 'createdAt'>,
-  adminName: string
+  data: Omit<Vehicle, 'id' | 'createdAt'>, adminName: string
 ): Promise<string> {
   const ref = await addDoc(collection(db, 'vehicles'), {
     ...data,
@@ -354,12 +294,10 @@ export async function deleteVehicle(
 // ─── Expense writes ───────────────────────────────────────────────────────────
 
 export async function addVehicleExpense(
-  data: Omit<VehicleExpense, 'id' | 'createdAt'>,
-  adminName: string
+  data: Omit<VehicleExpense, 'id' | 'createdAt'>, adminName: string
 ): Promise<string> {
   const ref = await addDoc(collection(db, 'vehicleExpenses'), {
-    ...data,
-    createdAt: serverTimestamp(),
+    ...data, createdAt: serverTimestamp(),
   });
   await logHistory({
     action: 'add', itemId: ref.id, itemName: data.vehicleName, adminName,
@@ -406,19 +344,12 @@ export async function submitBorrowRequest(
 
   for (const s of selectedItems) {
     const snap = await getDoc(doc(db, 'inventory', s.item.id));
-    if (!snap.exists()) {
-      throw new Error(`"${s.item.name}" no longer exists in inventory.`);
-    }
+    if (!snap.exists()) throw new Error(`"${s.item.name}" no longer exists in inventory.`);
     const current = snap.data() as InventoryItem;
-    if (current.status === 'Unavailable' || current.status === 'Out of Stock') {
+    if (current.status === 'Unavailable' || current.status === 'Out of Stock')
       throw new Error(`"${s.item.name}" is no longer available.`);
-    }
-    if (!current.isUnique && current.quantity < s.quantity) {
-      throw new Error(
-        `Not enough stock for "${s.item.name}". ` +
-        `Requested: ${s.quantity}, Available: ${current.quantity}.`
-      );
-    }
+    if (!current.isUnique && current.quantity < s.quantity)
+      throw new Error(`Not enough stock for "${s.item.name}". Requested: ${s.quantity}, Available: ${current.quantity}.`);
   }
 
   const batch = writeBatch(db);
@@ -448,16 +379,13 @@ export async function submitBorrowRequest(
 
   for (const s of selectedItems) {
     const invRef = doc(db, 'inventory', s.item.id);
-
     if (s.item.isConsumable) {
-      // ── Consumable: quantity goes down permanently ───────────────────────
       const newQty = s.item.quantity - s.quantity;
       batch.update(invRef, {
         quantity: newQty,
         status:   newQty <= 0 ? 'Out of Stock' : 'Available',
       });
     } else if (s.item.isUnique) {
-      // ── Unique asset: mark unavailable, track borrower ───────────────────
       batch.update(invRef, {
         quantity:        0,
         status:          'Unavailable',
@@ -465,7 +393,6 @@ export async function submitBorrowRequest(
         borrowRequestId: borrowRef.id,
       });
     } else {
-      // ── Bulk: reduce quantity ────────────────────────────────────────────
       const newQty = s.item.quantity - s.quantity;
       batch.update(invRef, {
         quantity: newQty,
@@ -476,15 +403,14 @@ export async function submitBorrowRequest(
 
   await batch.commit();
 
-  // ── Log consume action for consumable items ──────────────────────────────
   for (const s of selectedItems) {
     if (s.item.isConsumable) {
       await logHistory({
-        action:   'consume',
-        itemId:   s.item.id,
-        itemName: s.item.name,
+        action:    'consume',
+        itemId:    s.item.id,
+        itemName:  s.item.name,
         adminName: borrowerName,
-        details:  `Consumed ${s.quantity}x "${s.item.name}" by ${borrowerName} (${borrowerDepartment})`,
+        details:   `Consumed ${s.quantity}x "${s.item.name}" by ${borrowerName} (${borrowerDepartment})`,
       });
     }
   }
@@ -492,7 +418,7 @@ export async function submitBorrowRequest(
   return borrowRef.id;
 }
 
-// ─── Mark returned ─────────────────────────────────────────────────────────────
+// ─── Mark returned ────────────────────────────────────────────────────────────
 
 export interface ReturnVerification {
   verificationPhotoUrls: string[];
@@ -531,9 +457,6 @@ export async function markReturned(
 
   for (const bi of request.items) {
     if (bi.isConsumable) {
-      // ── Consumable: quantity was already permanently reduced on borrow.
-      //    On "return" (e.g. unused portion), restore the returned qty.
-      //    Status: if qty > 0 → Available; else stays Out of Stock.
       const snap = await getDoc(doc(db, 'inventory', bi.itemId));
       if (snap.exists()) {
         const current = snap.data() as InventoryItem;
@@ -544,7 +467,6 @@ export async function markReturned(
         });
       }
     } else {
-      // ── Non-consumable: restore quantity as before ───────────────────────
       batch.update(doc(db, 'inventory', bi.itemId), {
         quantity:        increment(bi.quantity),
         status:          isDamaged ? 'Unavailable' : 'Available',
@@ -572,18 +494,12 @@ export function subscribeVendorReturns(
 export async function submitVendorReturn(
   item: InventoryItem,
   data: {
-    vendorName: string;
-    vendorContact: string;
-    vendorAddress: string;
-    returnDate: string;
-    reason: string;
-    notes: string;
-    proofPhotoUrls: string[];
+    vendorName: string; vendorContact: string; vendorAddress: string;
+    returnDate: string; reason: string; notes: string; proofPhotoUrls: string[];
   },
   adminName: string
 ): Promise<string> {
   const batch = writeBatch(db);
-
   const returnRef = doc(collection(db, 'vendorReturns'));
   batch.set(returnRef, {
     itemId:          item.id,
@@ -603,10 +519,8 @@ export async function submitVendorReturn(
     adminName,
     createdAt:       serverTimestamp(),
   });
-
   batch.delete(doc(db, 'inventory', item.id));
   await batch.commit();
-
   await logHistory({
     action:   'vendorReturn',
     itemId:   item.id,
@@ -614,6 +528,204 @@ export async function submitVendorReturn(
     adminName,
     details:  `Vendor Return: ${item.name}${item.inventoryNumber ? ` (${item.inventoryNumber})` : ''} returned to ${data.vendorName} and removed from inventory. Reason: ${data.reason}`,
   });
-
   return returnRef.id;
+}
+
+// ─── Vehicle POL ──────────────────────────────────────────────────────────────
+
+export function subscribeVehiclePOL(
+  vehicleId: string,
+  cb: (pol: VehiclePOL | null) => void
+): Unsubscribe {
+  return onSnapshot(
+    doc(db, 'vehiclePOL', vehicleId),
+    snap => {
+      if (!snap.exists()) { cb(null); return; }
+      cb({ vehicleId, fuels: snap.data().fuels ?? {} } as VehiclePOL);
+    }
+  );
+}
+
+export function subscribePOLHistory(
+  vehicleId: string,
+  cb: (history: POLTransaction[]) => void
+): Unsubscribe {
+  return onSnapshot(
+    query(
+      collection(db, 'vehiclePOL', vehicleId, 'polHistory'),
+      orderBy('createdAt', 'desc')
+    ),
+    snap => cb(snap.docs.map(d => ({ id: d.id, ...d.data() } as POLTransaction)))
+  );
+}
+
+export async function initVehiclePOL(vehicleId: string): Promise<void> {
+  const ref  = doc(db, 'vehiclePOL', vehicleId);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) {
+    await setDoc(ref, { fuels: {} });
+  }
+}
+
+export async function addPOLFuelType(
+  vehicleId: string, vehicleName: string,
+  fuelName: string, initialLiters: number, adminName: string
+): Promise<void> {
+  const trimmed = fuelName.trim();
+  const batch   = writeBatch(db);
+
+  const polRef = doc(db, 'vehiclePOL', vehicleId);
+  batch.set(
+    polRef,
+    { fuels: { [trimmed]: { balance: initialLiters, allocation: initialLiters } } },
+    { merge: true }
+  );
+
+  const histRef = doc(collection(db, 'vehiclePOL', vehicleId, 'polHistory'));
+  batch.set(histRef, {
+    type:      'add',
+    fuel:      trimmed,
+    liters:    initialLiters,
+    note:      'Initial allocation',
+    date:      new Date().toISOString().split('T')[0],
+    balance:   initialLiters,
+    adminName,
+    createdAt: serverTimestamp(),
+  });
+
+  await batch.commit();
+
+  await logHistory({
+    action:   'polTransaction',
+    itemId:   vehicleId,
+    itemName: vehicleName,
+    adminName,
+    details:  `Added fuel type "${trimmed}" with ${initialLiters} L allocation for ${vehicleName}`,
+  });
+}
+
+export async function removePOLFuelType(
+  vehicleId: string, vehicleName: string, fuelName: string, adminName: string
+): Promise<void> {
+  await updateDoc(doc(db, 'vehiclePOL', vehicleId), {
+    [`fuels.${fuelName}`]: deleteField(),
+  });
+  await logHistory({
+    action:   'polTransaction',
+    itemId:   vehicleId,
+    itemName: vehicleName,
+    adminName,
+    details:  `Removed fuel type "${fuelName}" from ${vehicleName}`,
+  });
+}
+
+export async function recordPOLTransaction(
+  vehicleId:   string,
+  vehicleName: string,
+  type:        'add' | 'dispense',
+  fuelName:    string,
+  liters:      number,
+  note:        string,
+  currentPOL:  VehiclePOL,
+  adminName:   string
+): Promise<void> {
+  const fuel = currentPOL.fuels[fuelName];
+  if (!fuel) throw new Error(`Fuel type "${fuelName}" not found.`);
+  if (type === 'dispense' && liters > fuel.balance)
+    throw new Error(`Only ${fuel.balance} L available for ${fuelName}.`);
+
+  const newBalance    = type === 'dispense' ? fuel.balance - liters : fuel.balance + liters;
+  const newAllocation = type === 'add' ? Math.max(fuel.allocation, newBalance) : fuel.allocation;
+
+  const batch = writeBatch(db);
+
+  batch.update(doc(db, 'vehiclePOL', vehicleId), {
+    [`fuels.${fuelName}.balance`]:    newBalance,
+    [`fuels.${fuelName}.allocation`]: newAllocation,
+  });
+
+  const histRef = doc(collection(db, 'vehiclePOL', vehicleId, 'polHistory'));
+  batch.set(histRef, {
+    type, fuel: fuelName, liters,
+    note:      note || '',
+    date:      new Date().toISOString().split('T')[0],
+    balance:   newBalance,
+    adminName,
+    createdAt: serverTimestamp(),
+  });
+
+  await batch.commit();
+
+  await logHistory({
+    action:   'polTransaction',
+    itemId:   vehicleId,
+    itemName: vehicleName,
+    adminName,
+    details:  `${type === 'add' ? 'Topped up' : 'Dispensed'} ${liters} L of ${fuelName} for ${vehicleName}. New balance: ${newBalance} L`,
+  });
+}
+
+// ─── Vehicle Usage Log ────────────────────────────────────────────────────────
+
+export function subscribeVehicleUsage(
+  vehicleId: string | null,
+  cb: (usage: VehicleUsage[]) => void
+): Unsubscribe {
+  const q = vehicleId
+    ? query(
+        collection(db, 'vehicleUsage'),
+        where('vehicleId', '==', vehicleId),
+        orderBy('createdAt', 'desc')
+      )
+    : query(
+        collection(db, 'vehicleUsage'),
+        orderBy('createdAt', 'desc')
+      );
+  return onSnapshot(q, snap =>
+    cb(snap.docs.map(d => ({ id: d.id, ...d.data() } as VehicleUsage)))
+  );
+}
+
+export async function addVehicleUsage(
+  data: Omit<VehicleUsage, 'id' | 'createdAt'>, adminName: string
+): Promise<string> {
+  const ref = await addDoc(collection(db, 'vehicleUsage'), {
+    ...data, createdAt: serverTimestamp(),
+  });
+  await logHistory({
+    action:   'add',
+    itemId:   ref.id,
+    itemName: data.vehicleName,
+    adminName,
+    details:  `Usage logged: ${data.vehicleName} — ${data.driver} to ${data.destination} on ${data.date}`,
+  });
+  return ref.id;
+}
+
+export async function updateVehicleUsage(
+  usageId: string,
+  data: Partial<Omit<VehicleUsage, 'id' | 'createdAt'>>,
+  adminName: string
+): Promise<void> {
+  await updateDoc(doc(db, 'vehicleUsage', usageId), data as DocumentData);
+  await logHistory({
+    action:   'update',
+    itemId:   usageId,
+    itemName: data.vehicleName || usageId,
+    adminName,
+    details:  `Updated usage entry for ${data.vehicleName || usageId}`,
+  });
+}
+
+export async function deleteVehicleUsage(
+  usageId: string, vehicleName: string, adminName: string
+): Promise<void> {
+  await deleteDoc(doc(db, 'vehicleUsage', usageId));
+  await logHistory({
+    action:   'delete',
+    itemId:   usageId,
+    itemName: vehicleName,
+    adminName,
+    details:  `Deleted usage entry for ${vehicleName}`,
+  });
 }
