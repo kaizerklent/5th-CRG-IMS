@@ -1,11 +1,12 @@
 'use client';
 import { useState, useEffect } from 'react';
 import {
-  InventoryItem, BorrowRequest, Vehicle, VehicleExpense, CustomCategory, TabId,
+  InventoryItem, BorrowRequest, Vehicle, VehicleExpense, VehicleUsage,
+  CustomCategory, TabId,
 } from '@/lib/types/inventory';
 import {
   subscribeInventory, subscribeActiveBorrows, subscribeAllBorrows,
-  subscribeVehicles, subscribeVehicleExpenses,
+  subscribeVehicles, subscribeVehicleExpenses, subscribeVehicleUsage,
   subscribeCategories,
 } from '@/lib/firebase/firestore';
 import Sidebar from '@/components/admin/Sidebar';
@@ -17,7 +18,7 @@ import ReturnedTab     from '@/components/admin/ReturnedTab';
 import InventoryTab    from '@/components/admin/InventoryTab';
 import HistoryTab      from '@/components/admin/HistoryTab';
 import VehicleTab      from '@/components/admin/VehicleTab';
-import VendorReturnTab from '@/components/admin/VendorReturnTab'; // ← NEW
+import VendorReturnTab from '@/components/admin/VendorReturnTab';
 import ProfileTab      from '@/components/admin/ProfileTab';
 
 const TAB_LABELS: Record<TabId, string> = {
@@ -28,7 +29,7 @@ const TAB_LABELS: Record<TabId, string> = {
   inventory:       'Inventory',
   history:         'History',
   vehicle:         'Vehicles',
-  'vendor-return': 'Vendor Returns', // ← NEW
+  'vendor-return': 'Vendor Returns',
   profile:         'Profile',
 };
 
@@ -45,6 +46,7 @@ export default function AdminPage() {
   const [vehicles, setVehicles]                 = useState<Vehicle[]>([]);
   const [loadingVehicles, setLoadingVehicles]   = useState(true);
   const [vehicleExpenses, setVehicleExpenses]   = useState<VehicleExpense[]>([]);
+  const [vehicleUsage, setVehicleUsage]         = useState<VehicleUsage[]>([]);  // ← NEW
   const [categories, setCategories]             = useState<CustomCategory[]>([]);
 
   // Single effect — all subscriptions start at app mount, run for session lifetime
@@ -64,8 +66,9 @@ export default function AdminPage() {
     });
     const u5 = subscribeVehicleExpenses(null, data => setVehicleExpenses(data));
     const u6 = subscribeCategories(data => setCategories(data));
+    const u7 = subscribeVehicleUsage(null, data => setVehicleUsage(data));  // ← NEW
 
-    return () => { u1(); u2(); u3(); u4(); u5(); u6(); };
+    return () => { u1(); u2(); u3(); u4(); u5(); u6(); u7(); };  // ← u7 added
   }, []);
 
   function renderTab() {
@@ -115,10 +118,11 @@ export default function AdminPage() {
           <VehicleTab
             vehicles={vehicles}
             expenses={vehicleExpenses}
+            usage={vehicleUsage}          // ← NEW prop
             loading={loadingVehicles}
           />
         );
-      case 'vendor-return': // ← NEW
+      case 'vendor-return':
         return (
           <VendorReturnTab
             items={inventoryItems}
@@ -132,10 +136,17 @@ export default function AdminPage() {
 
   return (
     <div className="flex h-screen overflow-hidden bg-gray-50">
-      <Sidebar activeTab={activeTab} onTabChange={setActiveTab}
-        collapsed={sidebarCollapsed} onToggleCollapse={() => setSidebarCollapsed(c => !c)}/>
+      <Sidebar
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed(c => !c)}
+      />
       <div className="flex flex-col flex-1 overflow-hidden">
-        <TopBar tabLabel={TAB_LABELS[activeTab]} onMenuClick={() => setSidebarCollapsed(c => !c)}/>
+        <TopBar
+          tabLabel={TAB_LABELS[activeTab]}
+          onMenuClick={() => setSidebarCollapsed(c => !c)}
+        />
         <main className="flex-1 overflow-y-auto p-6 w-full">{renderTab()}</main>
       </div>
     </div>

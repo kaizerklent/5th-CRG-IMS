@@ -6,12 +6,12 @@ export interface InventoryItem {
   id: string;
   name: string;
   category: string;
-  subCategory: string;           // ← NEW: sub-category under parent category
+  subCategory: string;
   isUnique: boolean;
-  isConsumable: boolean;         // ← NEW: consumable flag (ammo, food, supplies)
+  isConsumable: boolean;
   quantity: number;
   condition: string;
-  status: 'Available' | 'Unavailable' | 'Returned to Vendor' | 'Out of Stock'; // ← extended
+  status: 'Available' | 'Unavailable' | 'Returned to Vendor' | 'Out of Stock';
   inventoryNumber: string;
   serialNumber: string;
   officeOwner: string;
@@ -32,11 +32,11 @@ export interface BorrowedItem {
   itemId: string;
   itemName: string;
   category: string;
-  subCategory: string;           // ← NEW
+  subCategory: string;
   inventoryNumber: string;
   serialNumber: string;
   quantity: number;
-  isConsumable: boolean;         // ← NEW: snapshot so history shows correct type
+  isConsumable: boolean;
 }
 
 export interface BorrowRequest {
@@ -64,7 +64,7 @@ export interface BorrowRequest {
 
 export interface AdminHistory {
   id: string;
-  action: 'add' | 'update' | 'delete' | 'vendorReturn' | 'consume'; // ← 'consume' added
+  action: 'add' | 'update' | 'delete' | 'vendorReturn' | 'consume' | 'polTransaction';
   itemId: string;
   itemName: string;
   adminName: string;
@@ -80,7 +80,7 @@ export interface Vehicle {
   plateNumber: string;
   type: string;
   year: string;
-  assignedDriver: string;
+  // assignedDriver REMOVED — use VehicleUsage for per-trip driver tracking
   notes: string;
   createdAt: Timestamp | null;
 }
@@ -100,12 +100,53 @@ export interface VehicleExpense {
   createdAt: Timestamp | null;
 }
 
+// ─── Vehicle POL ──────────────────────────────────────────────────────────────
+
+export interface FuelAllocation {
+  balance: number;    // current litres remaining
+  allocation: number; // ceiling / total allocated
+}
+
+export interface VehiclePOL {
+  vehicleId: string;
+  fuels: {
+    [fuelName: string]: FuelAllocation;
+  };
+}
+
+export interface POLTransaction {
+  id: string;
+  type: 'add' | 'dispense';
+  fuel: string;
+  liters: number;
+  note: string;
+  date: string;        // YYYY-MM-DD
+  balance: number;     // balance AFTER this transaction
+  adminName: string;
+  createdAt: Timestamp | null;
+}
+
+// ─── Vehicle Usage Log ────────────────────────────────────────────────────────
+
+export interface VehicleUsage {
+  id: string;
+  vehicleId: string;
+  vehicleName: string;
+  driver: string;
+  date: string;        // YYYY-MM-DD
+  destination: string;
+  purpose: string;
+  mileage: number | null;
+  adminName: string;
+  createdAt: Timestamp | null;
+}
+
 // ─── Custom Categories ────────────────────────────────────────────────────────
 
 export interface CustomCategory {
   id: string;
   name: string;
-  subCategories: string[];       // ← NEW: array of sub-category names
+  subCategories: string[];
   createdAt: Timestamp | null;
 }
 
@@ -118,7 +159,7 @@ export interface VendorReturn {
   inventoryNumber: string;
   serialNumber: string;
   category: string;
-  subCategory: string;           // ← NEW
+  subCategory: string;
   itemValue: number | null;
   vendorName: string;
   vendorContact: string;

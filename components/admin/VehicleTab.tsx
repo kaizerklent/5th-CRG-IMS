@@ -5,20 +5,48 @@ import {
   addVehicle, updateVehicle, deleteVehicle,
   addVehicleExpense, updateVehicleExpense, deleteVehicleExpense,
 } from '@/lib/firebase/firestore';
-import { Vehicle, VehicleExpense } from '@/lib/types/inventory';
+import { Vehicle, VehicleExpense, VehicleUsage } from '@/lib/types/inventory';
 import { uploadToCloudinary } from '@/lib/cloudinary';
 import { exportVehicleExpenses, exportVehicles } from '@/lib/utils/exportXLSX';
+import VehiclePOLComponent from './VehiclePOL';
+import VehicleUsageLog from './VehicleUsageLog';
+
+// ─── Types ────────────────────────────────────────────────────────────────────
 
 interface VehicleTabProps {
   vehicles: Vehicle[];
   expenses: VehicleExpense[];
-  loading: boolean;
+  usage:    VehicleUsage[];
+  loading:  boolean;
 }
+
+type SubView = 'overview' | 'pol' | 'usage' | 'expenses' | 'reports';
+
+type VehicleFormData = Omit<Vehicle, 'id' | 'createdAt'>;
+
+type ExpenseFormData = {
+  vehicleId: string; vehicleName: string; date: string;
+  expenseType: string; cost: number; vendor: string;
+  notes: string; receiptPhotoUrls: string[];
+};
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const VEHICLE_TYPES = ['Van', 'Sedan', 'SUV', 'Truck', 'Motorcycle', 'Other'];
-const PER_PAGE = 8;
+const PER_PAGE      = 8;
+
+// assignedDriver REMOVED from empty vehicle
+const EMPTY_VEHICLE: VehicleFormData = {
+  name: '', plateNumber: '', type: 'Van', year: '', notes: '',
+};
+
+const SUB_TABS: { id: SubView; label: string }[] = [
+  { id: 'overview', label: '🚗 Vehicles'  },
+  { id: 'pol',      label: '⛽ POL'       },
+  { id: 'usage',    label: '🗺️ Usage Log'  },
+  { id: 'expenses', label: '📋 Expenses'  },
+  { id: 'reports',  label: '📊 Reports'   },
+];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -37,13 +65,12 @@ function monthKey(dateStr: string) {
   return d.toLocaleString('en-PH', { month: 'long', year: 'numeric' });
 }
 
-/** Capitalize only the first letter of the string, leave the rest as-is. */
 function capitalizeFirst(val: string): string {
   if (!val) return val;
   return val.charAt(0).toUpperCase() + val.slice(1);
 }
 
-// ─── Sub-components ───────────────────────────────────────────────────────────
+// ─── Spinner ──────────────────────────────────────────────────────────────────
 
 function Spinner({ sm }: { sm?: boolean }) {
   return (
@@ -54,7 +81,7 @@ function Spinner({ sm }: { sm?: boolean }) {
   );
 }
 
-// ── Multi-receipt uploader ────────────────────────────────────────────────────
+// ─── MultiReceiptUploader ─────────────────────────────────────────────────────
 
 interface MultiReceiptUploaderProps {
   urls: string[];
@@ -136,9 +163,7 @@ function MultiReceiptUploader({ urls, onAdd, onRemove }: MultiReceiptUploaderPro
         onDragOver={e => { e.preventDefault(); setDragOver(true); }}
         onDragLeave={() => setDragOver(false)}
         onClick={() => !uploading && fileInputRef.current?.click()}
-        role="button"
-        aria-label="Upload receipt photo"
-        tabIndex={0}
+        role="button" aria-label="Upload receipt photo" tabIndex={0}
         onKeyDown={e => e.key === 'Enter' && fileInputRef.current?.click()}
         className={`relative border-2 border-dashed rounded-xl transition cursor-pointer p-4
           ${dragOver ? 'border-purple-500 bg-purple-50'
@@ -201,7 +226,7 @@ function MultiReceiptUploader({ urls, onAdd, onRemove }: MultiReceiptUploaderPro
   );
 }
 
-// ── Mini bar chart for expense breakdown ──────────────────────────────────────
+// ─── BreakdownBar ─────────────────────────────────────────────────────────────
 
 function BreakdownBar({ expenses }: { expenses: VehicleExpense[] }) {
   const total = expenses.reduce((s, e) => s + e.cost, 0);
@@ -216,8 +241,8 @@ function BreakdownBar({ expenses }: { expenses: VehicleExpense[] }) {
 
   const PALETTE = [
     'bg-purple-500', 'bg-blue-500', 'bg-amber-500',
-    'bg-green-500', 'bg-red-500', 'bg-teal-500',
-    'bg-pink-500', 'bg-orange-500', 'bg-indigo-500',
+    'bg-green-500',  'bg-red-500',  'bg-teal-500',
+    'bg-pink-500',   'bg-orange-500','bg-indigo-500',
   ];
 
   return (
@@ -241,7 +266,7 @@ function BreakdownBar({ expenses }: { expenses: VehicleExpense[] }) {
   );
 }
 
-// ── Monthly trend ─────────────────────────────────────────────────────────────
+// ─── MonthlyTrend ─────────────────────────────────────────────────────────────
 
 function MonthlyTrend({ expenses }: { expenses: VehicleExpense[] }) {
   const months = useMemo(() => {
@@ -275,23 +300,27 @@ function MonthlyTrend({ expenses }: { expenses: VehicleExpense[] }) {
   );
 }
 
-// ─── Vehicle Card ─────────────────────────────────────────────────────────────
+// ─── Collapsed Vehicle Card ───────────────────────────────────────────────────
 
-function VehicleCard({ vehicle, expenses, selected, onSelect, onEdit, onDelete }: {
-  vehicle: Vehicle; expenses: VehicleExpense[];
-  selected: boolean; onSelect: () => void; onEdit: () => void; onDelete: () => void;
+function CollapsedVehicleCard({ vehicle, expenses, onExpand, onEdit, onDelete }: {
+  vehicle:  Vehicle;
+  expenses: VehicleExpense[];
+  onExpand: () => void;
+  onEdit:   () => void;
+  onDelete: () => void;
 }) {
-  const total = expenses.reduce((s, e) => s + e.cost, 0);
+  const total  = expenses.reduce((s, e) => s + e.cost, 0);
   const lastExp = expenses[0];
 
   return (
-    <div onClick={onSelect}
-      className={`card p-5 cursor-pointer transition-all hover:shadow-md ${selected ? 'ring-2 ring-purple-500 border-purple-200' : 'hover:border-gray-300'}`}>
+    <div onClick={onExpand}
+      className="card p-5 cursor-pointer transition-all hover:shadow-md hover:border-gray-300">
       <div className="flex items-start justify-between mb-3">
         <div className="flex items-center gap-3">
-          <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${selected ? 'bg-purple-700' : 'bg-gray-100'}`}>
-            <svg className={`w-5 h-5 ${selected ? 'text-white' : 'text-gray-500'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M8 17l-1.5-5.5L5 10h14l-1.5 1.5L16 17M3 17h18M5 10V8a2 2 0 012-2h10a2 2 0 012 2v2M9 17v1m6-1v1"/>
+          <div className="w-10 h-10 rounded-xl bg-gray-100 flex items-center justify-center flex-shrink-0">
+            <svg className="w-5 h-5 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8}
+                d="M8 17l-1.5-5.5L5 10h14l-1.5 1.5L16 17M3 17h18M5 10V8a2 2 0 012-2h10a2 2 0 012 2v2M9 17v1m6-1v1"/>
             </svg>
           </div>
           <div>
@@ -299,49 +328,200 @@ function VehicleCard({ vehicle, expenses, selected, onSelect, onEdit, onDelete }
             <p className="text-xs text-gray-500 font-mono">{vehicle.plateNumber}</p>
           </div>
         </div>
-        <div className="flex gap-1">
-          <button onClick={e => { e.stopPropagation(); onEdit(); }}
+        <div className="flex gap-1" onClick={e => e.stopPropagation()}>
+          <button onClick={onEdit}
             className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition">
             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
             </svg>
           </button>
-          <button onClick={e => { e.stopPropagation(); onDelete(); }}
+          <button onClick={onDelete}
             className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition">
             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
             </svg>
           </button>
         </div>
       </div>
+
       <div className="grid grid-cols-2 gap-2 text-xs mb-3">
         <div className="bg-gray-50 rounded-lg px-2.5 py-2">
           <p className="text-gray-400 mb-0.5">Type / Year</p>
           <p className="font-medium text-gray-700">{vehicle.type} • {vehicle.year}</p>
         </div>
         <div className="bg-gray-50 rounded-lg px-2.5 py-2">
-          <p className="text-gray-400 mb-0.5">Driver</p>
-          <p className="font-medium text-gray-700 truncate">{vehicle.assignedDriver || '—'}</p>
+          <p className="text-gray-400 mb-0.5">Total Expenses</p>
+          <p className="font-medium text-gray-700">{fmtShort(total)}</p>
         </div>
       </div>
+
       <div className="flex items-center justify-between pt-3 border-t border-gray-100">
         <div>
-          <p className="text-xs text-gray-400">Total Expenses</p>
-          <p className="text-lg font-bold text-purple-700">{fmtShort(total)}</p>
-        </div>
-        <div className="text-right">
           <p className="text-xs text-gray-400">Last Service</p>
           <p className="text-xs font-medium text-gray-600">{lastExp ? lastExp.date : '—'}</p>
+        </div>
+        <div className="flex items-center gap-1 text-xs text-purple-600 font-medium">
+          View details
+          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7"/>
+          </svg>
         </div>
       </div>
     </div>
   );
 }
 
-// ─── Vehicle Form Modal ───────────────────────────────────────────────────────
+// ─── Expanded Vehicle Card ────────────────────────────────────────────────────
 
-type VehicleFormData = Omit<Vehicle, 'id' | 'createdAt'>;
-const EMPTY_VEHICLE: VehicleFormData = { name: '', plateNumber: '', type: 'Van', year: '', assignedDriver: '', notes: '' };
+function ExpandedVehicleCard({ vehicle, expenses, onCollapse, onEdit, onDelete, onViewExpenses, onViewPOL, onLogUsage }: {
+  vehicle:        Vehicle;
+  expenses:       VehicleExpense[];
+  onCollapse:     () => void;
+  onEdit:         () => void;
+  onDelete:       () => void;
+  onViewExpenses: () => void;
+  onViewPOL:      () => void;
+  onLogUsage:     () => void;
+}) {
+  const total = expenses.reduce((s, e) => s + e.cost, 0);
+  const thisMonth = useMemo(() => {
+    const m = new Date().toISOString().slice(0, 7);
+    return expenses.filter(e => e.date.startsWith(m)).reduce((s, e) => s + e.cost, 0);
+  }, [expenses]);
+
+  return (
+    <div className="card col-span-2 border-purple-200 ring-2 ring-purple-100 overflow-hidden">
+
+      {/* Header */}
+      <div className="flex items-center gap-3 px-6 py-4 bg-purple-50 border-b border-purple-100">
+        <div className="w-10 h-10 rounded-xl bg-purple-700 flex items-center justify-center flex-shrink-0">
+          <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8}
+              d="M8 17l-1.5-5.5L5 10h14l-1.5 1.5L16 17M3 17h18M5 10V8a2 2 0 012-2h10a2 2 0 012 2v2M9 17v1m6-1v1"/>
+          </svg>
+        </div>
+        <div>
+          <p className="font-semibold text-gray-800">{vehicle.name}</p>
+          <p className="text-xs text-gray-500 font-mono">{vehicle.plateNumber}</p>
+        </div>
+        <span className="ml-2 text-xs bg-gray-100 text-gray-600 font-medium px-2.5 py-1 rounded-full">
+          {vehicle.type} • {vehicle.year}
+        </span>
+        <div className="ml-auto flex gap-2" onClick={e => e.stopPropagation()}>
+          <button onClick={onEdit}
+            className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-white rounded-lg transition">
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+            </svg>
+          </button>
+          <button onClick={onDelete}
+            className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-white rounded-lg transition">
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+            </svg>
+          </button>
+          <button onClick={onCollapse} title="Collapse"
+            className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-white rounded-lg transition">
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      {/* 3-column body */}
+      <div className="grid grid-cols-3 gap-4 p-6">
+        {/* Col 1 — Vehicle info */}
+        <div className="bg-gray-50 rounded-xl p-4 space-y-2.5">
+          <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Vehicle Info</p>
+          {[
+            { label: 'Type',  value: vehicle.type },
+            { label: 'Year',  value: vehicle.year },
+            { label: 'Plate', value: vehicle.plateNumber },
+          ].map(f => (
+            <div key={f.label} className="flex items-center justify-between text-sm">
+              <span className="text-gray-500">{f.label}</span>
+              <span className="font-medium text-gray-800 font-mono text-xs">{f.value}</span>
+            </div>
+          ))}
+          {vehicle.notes && (
+            <div className="pt-2 border-t border-gray-200">
+              <p className="text-xs text-gray-400 mb-1">Notes</p>
+              <p className="text-xs text-gray-600">{vehicle.notes}</p>
+            </div>
+          )}
+        </div>
+
+        {/* Col 2 — POL */}
+        <div className="bg-gray-50 rounded-xl p-4">
+          <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">POL — Fuel Allocation</p>
+          <p className="text-xs text-gray-400 italic">
+            Open the ⛽ POL tab to manage fuel allocation for this vehicle.
+          </p>
+          <button onClick={onViewPOL}
+            className="mt-3 w-full py-2 text-xs font-medium rounded-lg border border-purple-200 text-purple-700 bg-purple-50 hover:bg-purple-100 transition">
+            ⛽ View POL →
+          </button>
+        </div>
+
+        {/* Col 3 — Expenses summary */}
+        <div className="bg-gray-50 rounded-xl p-4 space-y-2.5">
+          <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Expenses Summary</p>
+          {[
+            { label: 'Total all-time', value: fmtShort(total),         accent: true  },
+            { label: 'This month',     value: fmtShort(thisMonth),     accent: false },
+            { label: 'Records',        value: String(expenses.length), accent: false },
+          ].map(f => (
+            <div key={f.label} className="flex items-center justify-between text-sm">
+              <span className="text-gray-500">{f.label}</span>
+              <span className={`font-semibold ${f.accent ? 'text-purple-700' : 'text-gray-800'}`}>{f.value}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Action buttons */}
+      <div className="flex items-center gap-2 px-6 py-4 border-t border-gray-100 bg-gray-50 flex-wrap">
+        <button onClick={onViewExpenses} className="btn-secondary text-sm flex items-center gap-2">
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+              d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+          </svg>
+          View Expenses
+        </button>
+        <button onClick={onViewPOL} className="btn-secondary text-sm flex items-center gap-2">
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+              d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/>
+          </svg>
+          View POL
+        </button>
+        <button onClick={onLogUsage} className="btn-secondary text-sm flex items-center gap-2">
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+              d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+          </svg>
+          Log Usage
+        </button>
+        <div className="ml-auto">
+          <button onClick={onCollapse} className="btn-secondary text-sm flex items-center gap-1.5">
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7"/>
+            </svg>
+            Collapse
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Vehicle Modal ────────────────────────────────────────────────────────────
+// assignedDriver REMOVED
 
 function VehicleModal({ mode, initial, onSave, onClose, saving, error }: {
   mode: 'add' | 'edit'; initial: VehicleFormData;
@@ -383,10 +563,7 @@ function VehicleModal({ mode, initial, onSave, onClose, saving, error }: {
               <label className="block text-sm font-medium text-gray-700 mb-1">Year</label>
               <input type="text" value={form.year} onChange={e => upd('year', e.target.value)} placeholder="e.g. 2019" className="input-base"/>
             </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Assigned Driver</label>
-              <input type="text" value={form.assignedDriver} onChange={e => upd('assignedDriver', e.target.value)} placeholder="e.g. Juan dela Cruz" className="input-base"/>
-            </div>
+            {/* assignedDriver field REMOVED — use Usage Log for per-trip driver tracking */}
             <div className="col-span-2">
               <label className="block text-sm font-medium text-gray-700 mb-1">Notes</label>
               <textarea value={form.notes} onChange={e => upd('notes', e.target.value)} rows={2} placeholder="Any notes..." className="input-base resize-none"/>
@@ -404,13 +581,7 @@ function VehicleModal({ mode, initial, onSave, onClose, saving, error }: {
   );
 }
 
-// ─── Expense Form Modal ───────────────────────────────────────────────────────
-
-type ExpenseFormData = {
-  vehicleId: string; vehicleName: string; date: string;
-  expenseType: string; cost: number; vendor: string;
-  notes: string; receiptPhotoUrls: string[];
-};
+// ─── Expense Modal ────────────────────────────────────────────────────────────
 
 function ExpenseModal({ mode, initial, vehicles, onSave, onClose, saving, error }: {
   mode: 'add' | 'edit'; initial: ExpenseFormData; vehicles: Vehicle[];
@@ -420,7 +591,6 @@ function ExpenseModal({ mode, initial, vehicles, onSave, onClose, saving, error 
   const [form, setForm] = useState<ExpenseFormData>(initial);
   const upd = (k: keyof ExpenseFormData, v: any) => setForm(p => ({ ...p, [k]: v }));
 
-  // ── Auto-capitalize first letter of expense type ──────────────────────────
   function handleExpenseTypeChange(val: string) {
     upd('expenseType', capitalizeFirst(val));
   }
@@ -436,11 +606,8 @@ function ExpenseModal({ mode, initial, vehicles, onSave, onClose, saving, error 
             </svg>
           </button>
         </div>
-
         <div className="overflow-y-auto flex-1 px-6 py-5 space-y-4">
           {error && <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">{error}</div>}
-
-          {/* Vehicle */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Vehicle <span className="text-red-500">*</span></label>
             <select value={form.vehicleId}
@@ -454,60 +621,40 @@ function ExpenseModal({ mode, initial, vehicles, onSave, onClose, saving, error 
               {vehicles.map(v => <option key={v.id} value={v.id}>{v.name} — {v.plateNumber}</option>)}
             </select>
           </div>
-
           <div className="grid grid-cols-2 gap-4">
-            {/* Date */}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Date <span className="text-red-500">*</span></label>
               <input type="date" value={form.date} onChange={e => upd('date', e.target.value)} className="input-base"/>
             </div>
-
-            {/* Expense Type — free text with auto-capitalize first letter */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Expense Type <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                value={form.expenseType}
-                onChange={e => handleExpenseTypeChange(e.target.value)}
-                placeholder="e.g. Oil change, Fuel, Repair..."
-                className="input-base"
-              />
+              <label className="block text-sm font-medium text-gray-700 mb-1">Expense Type <span className="text-red-500">*</span></label>
+              <input type="text" value={form.expenseType} onChange={e => handleExpenseTypeChange(e.target.value)}
+                placeholder="e.g. Oil change, Fuel, Repair..." className="input-base"/>
               <p className="text-xs text-gray-400 mt-1">First letter is auto-capitalized.</p>
             </div>
-
-            {/* Cost */}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Cost (₱) <span className="text-red-500">*</span></label>
               <input type="number" min={0} step={0.01} value={form.cost || ''}
                 onChange={e => upd('cost', parseFloat(e.target.value) || 0)}
                 placeholder="0.00" className="input-base"/>
             </div>
-
-            {/* Vendor */}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Vendor / Shop</label>
               <input type="text" value={form.vendor} onChange={e => upd('vendor', e.target.value)}
                 placeholder="e.g. Toyota Service Center" className="input-base"/>
             </div>
           </div>
-
-          {/* Notes */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Notes</label>
             <textarea value={form.notes} onChange={e => upd('notes', e.target.value)} rows={2}
               placeholder="Details about this expense..." className="input-base resize-none"/>
           </div>
-
-          {/* Multi-receipt uploader */}
           <MultiReceiptUploader
             urls={form.receiptPhotoUrls}
             onAdd={url => upd('receiptPhotoUrls', [...form.receiptPhotoUrls, url])}
             onRemove={idx => upd('receiptPhotoUrls', form.receiptPhotoUrls.filter((_, i) => i !== idx))}
           />
         </div>
-
         <div className="px-6 py-4 border-t border-gray-100 flex gap-3 flex-shrink-0">
           <button onClick={onClose} disabled={saving} className="btn-secondary flex-1">Cancel</button>
           <button onClick={() => onSave(form)}
@@ -523,88 +670,96 @@ function ExpenseModal({ mode, initial, vehicles, onSave, onClose, saving, error 
 
 // ─── Main VehicleTab ──────────────────────────────────────────────────────────
 
-type SubView = 'overview' | 'expenses' | 'reports';
-
-export default function VehicleTab({ vehicles, expenses, loading }: VehicleTabProps) {
+export default function VehicleTab({ vehicles, expenses, usage, loading }: VehicleTabProps) {
   const { user } = useAuth();
   const adminName = user?.displayName || user?.email || 'Admin';
 
-  const [subView, setSubView]         = useState<SubView>('overview');
-  const [selectedVId, setSelectedVId] = useState<string | null>(null);
-  const [page, setPage]               = useState(1);
+  const [subView,     setSubView]     = useState<SubView>('overview');
+  const [expandedVId, setExpandedVId] = useState<string | null>(null);
+  const [page,        setPage]        = useState(1);
 
-  const [filterType, setFilterType] = useState<string>('');
+  // Cross-tab nav state — passed as initialVehicleId to child components
+  const [polInitVId,   setPolInitVId]   = useState<string | null>(null);
+  const [usageInitVId, setUsageInitVId] = useState<string | null>(null);
+
+  // Expenses filters
+  const [filterVId,  setFilterVId]  = useState<string | null>(null);
+  const [filterType, setFilterType] = useState('');
   const [filterFrom, setFilterFrom] = useState('');
-  const [filterTo, setFilterTo]     = useState('');
-  const [searchQ, setSearchQ]       = useState('');
+  const [filterTo,   setFilterTo]   = useState('');
+  const [searchQ,    setSearchQ]    = useState('');
 
-  const [vModal, setVModal]               = useState<'add' | 'edit' | null>(null);
-  const [vForm, setVForm]                 = useState<VehicleFormData>({ ...EMPTY_VEHICLE });
+  // Reports vehicle filter
+  const [reportVId, setReportVId] = useState<string | null>(null);
+
+  // Vehicle modal
+  const [vModal,        setVModal]        = useState<'add' | 'edit' | null>(null);
+  const [vForm,         setVForm]         = useState<VehicleFormData>({ ...EMPTY_VEHICLE });
   const [editVehicleId, setEditVehicleId] = useState<string | null>(null);
-  const [savingV, setSavingV]             = useState(false);
-  const [errV, setErrV]                   = useState<string | null>(null);
+  const [savingV,       setSavingV]       = useState(false);
+  const [errV,          setErrV]          = useState<string | null>(null);
 
-  const [eModal, setEModal]               = useState<'add' | 'edit' | null>(null);
-  const [eForm, setEForm]                 = useState<ExpenseFormData | null>(null);
+  // Expense modal
+  const [eModal,        setEModal]        = useState<'add' | 'edit' | null>(null);
+  const [eForm,         setEForm]         = useState<ExpenseFormData | null>(null);
   const [editExpenseId, setEditExpenseId] = useState<string | null>(null);
-  const [savingE, setSavingE]             = useState(false);
-  const [errE, setErrE]                   = useState<string | null>(null);
+  const [savingE,       setSavingE]       = useState(false);
+  const [errE,          setErrE]          = useState<string | null>(null);
 
+  // Delete state
   const [delVehicle, setDelVehicle] = useState<Vehicle | null>(null);
   const [delExpense, setDelExpense] = useState<VehicleExpense | null>(null);
-  const [deleting, setDeleting]     = useState(false);
-  const [delErr, setDelErr]         = useState<string | null>(null);
+  const [deleting,   setDeleting]   = useState(false);
+  const [delErr,     setDelErr]     = useState<string | null>(null);
 
+  // Lightbox
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
   const today = useMemo(() => new Date().toISOString().split('T')[0], []);
 
-  const selectedVehicle = vehicles.find(v => v.id === selectedVId) ?? null;
   const expensesForVehicle = (vid: string) => expenses.filter(e => e.vehicleId === vid);
 
-  const filteredExpenses = useMemo(() => {
-    return expenses.filter(e => {
-      const matchV  = !selectedVId || e.vehicleId === selectedVId;
-      const matchT  = !filterType || e.expenseType.toLowerCase().includes(filterType.toLowerCase());
-      const matchF  = !filterFrom || e.date >= filterFrom;
-      const matchTo = !filterTo   || e.date <= filterTo;
-      const q       = searchQ.toLowerCase();
-      const matchQ  = !q || e.vehicleName.toLowerCase().includes(q)
-        || e.vendor.toLowerCase().includes(q)
-        || e.expenseType.toLowerCase().includes(q)
-        || e.notes.toLowerCase().includes(q);
-      return matchV && matchT && matchF && matchTo && matchQ;
-    });
-  }, [expenses, selectedVId, filterType, filterFrom, filterTo, searchQ]);
+  // ── Cross-tab navigation from expanded card ──────────────────────────────
 
-  const totalPages = Math.ceil(filteredExpenses.length / PER_PAGE);
-  const paginated  = filteredExpenses.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+  function navigateToExpenses(vehicleId: string) {
+    setExpandedVId(null);
+    setFilterVId(vehicleId);
+    setSearchQ('');
+    setFilterType('');
+    setFilterFrom('');
+    setFilterTo('');
+    setPage(1);
+    setSubView('expenses');
+  }
 
-  const reportExpenses = selectedVId ? expenses.filter(e => e.vehicleId === selectedVId) : expenses;
-  const grandTotal     = reportExpenses.reduce((s, e) => s + e.cost, 0);
+  function navigateToPOL(vehicleId: string) {
+    setPolInitVId(vehicleId);
+    setExpandedVId(null);
+    setSubView('pol');
+  }
 
-  const monthlyTotals = useMemo(() => {
-    const map: Record<string, number> = {};
-    reportExpenses.forEach(e => { const k = monthKey(e.date); map[k] = (map[k] || 0) + e.cost; });
-    return Object.entries(map).sort(([a], [b]) => b.localeCompare(a)).slice(0, 6);
-  }, [reportExpenses]);
+  function navigateToUsage(vehicleId: string) {
+    setUsageInitVId(vehicleId);
+    setExpandedVId(null);
+    setSubView('usage');
+  }
 
-  // ── Vehicle CRUD ────────────────────────────────────────────────────────────
+  // ── Vehicle CRUD ─────────────────────────────────────────────────────────
 
   function openAddVehicle() {
     setVForm({ ...EMPTY_VEHICLE }); setEditVehicleId(null); setErrV(null); setVModal('add');
   }
 
   function openEditVehicle(v: Vehicle) {
-    setVForm({ name: v.name, plateNumber: v.plateNumber, type: v.type, year: v.year, assignedDriver: v.assignedDriver, notes: v.notes });
+    setVForm({ name: v.name, plateNumber: v.plateNumber, type: v.type, year: v.year, notes: v.notes });
     setEditVehicleId(v.id); setErrV(null); setVModal('edit');
   }
 
   async function handleSaveVehicle(form: VehicleFormData) {
     setSavingV(true); setErrV(null);
     try {
-      if (vModal === 'add') await addVehicle(form, adminName);
-      else if (editVehicleId) await updateVehicle(editVehicleId, form, adminName);
+      if (vModal === 'add')     await addVehicle(form, adminName);
+      else if (editVehicleId)   await updateVehicle(editVehicleId, form, adminName);
       setVModal(null);
     } catch { setErrV('Failed to save. Please try again.'); }
     finally { setSavingV(false); }
@@ -615,16 +770,16 @@ export default function VehicleTab({ vehicles, expenses, loading }: VehicleTabPr
     setDeleting(true); setDelErr(null);
     try {
       await deleteVehicle(delVehicle.id, delVehicle.name, adminName);
-      if (selectedVId === delVehicle.id) setSelectedVId(null);
+      if (expandedVId === delVehicle.id) setExpandedVId(null);
       setDelVehicle(null);
     } catch { setDelErr('Failed to delete.'); }
     finally { setDeleting(false); }
   }
 
-  // ── Expense CRUD ────────────────────────────────────────────────────────────
+  // ── Expense CRUD ─────────────────────────────────────────────────────────
 
   function openAddExpense() {
-    const preselect = selectedVehicle ?? vehicles[0] ?? null;
+    const preselect = vehicles.find(v => v.id === expandedVId) ?? vehicles[0] ?? null;
     setEForm({
       vehicleId: preselect?.id ?? '', vehicleName: preselect?.name ?? '',
       date: today, expenseType: '', cost: 0, vendor: '', notes: '', receiptPhotoUrls: [],
@@ -651,8 +806,8 @@ export default function VehicleTab({ vehicles, expenses, loading }: VehicleTabPr
         receiptPhotoUrl: form.receiptPhotoUrls[0] ?? null,
         receiptPhotoUrls: form.receiptPhotoUrls,
       };
-      if (eModal === 'add') await addVehicleExpense(payload as any, adminName);
-      else if (editExpenseId) await updateVehicleExpense(editExpenseId, payload as any, adminName);
+      if (eModal === 'add')     await addVehicleExpense(payload as any, adminName);
+      else if (editExpenseId)   await updateVehicleExpense(editExpenseId, payload as any, adminName);
       setEModal(null);
     } catch { setErrE('Failed to save. Please try again.'); }
     finally { setSavingE(false); }
@@ -668,27 +823,51 @@ export default function VehicleTab({ vehicles, expenses, loading }: VehicleTabPr
     finally { setDeleting(false); }
   }
 
-  // ── Export XLSX ─────────────────────────────────────────────────────────────
+  // ── Filtered expenses ─────────────────────────────────────────────────────
 
-  function handleExportExpenses() {
-    if (filteredExpenses.length > 0) {
-      exportVehicleExpenses(filteredExpenses);
-    }
-  }
+  const filteredExpenses = useMemo(() => {
+    return expenses.filter(e => {
+      const matchV  = !filterVId  || e.vehicleId === filterVId;
+      const matchT  = !filterType || e.expenseType.toLowerCase().includes(filterType.toLowerCase());
+      const matchF  = !filterFrom || e.date >= filterFrom;
+      const matchTo = !filterTo   || e.date <= filterTo;
+      const q       = searchQ.toLowerCase();
+      const matchQ  = !q
+        || e.vehicleName.toLowerCase().includes(q)
+        || e.vendor.toLowerCase().includes(q)
+        || e.expenseType.toLowerCase().includes(q)
+        || e.notes.toLowerCase().includes(q);
+      return matchV && matchT && matchF && matchTo && matchQ;
+    });
+  }, [expenses, filterVId, filterType, filterFrom, filterTo, searchQ]);
 
-  // ─── Render ─────────────────────────────────────────────────────────────────
+  const totalPages = Math.ceil(filteredExpenses.length / PER_PAGE);
+  const paginated  = filteredExpenses.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+
+  // ── Reports data ──────────────────────────────────────────────────────────
+
+  const reportExpenses = reportVId ? expenses.filter(e => e.vehicleId === reportVId) : expenses;
+  const grandTotal     = reportExpenses.reduce((s, e) => s + e.cost, 0);
+
+  const monthlyTotals = useMemo(() => {
+    const map: Record<string, number> = {};
+    reportExpenses.forEach(e => { const k = monthKey(e.date); map[k] = (map[k] || 0) + e.cost; });
+    return Object.entries(map).sort(([a], [b]) => b.localeCompare(a)).slice(0, 6);
+  }, [reportExpenses]);
+
+  // ─── Render ───────────────────────────────────────────────────────────────
 
   return (
     <div className="space-y-4">
 
       {/* ── Sub-nav ── */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-3">
         <div className="flex gap-1 bg-gray-100 rounded-xl p-1">
-          {(['overview', 'expenses', 'reports'] as SubView[]).map(v => (
-            <button key={v} onClick={() => setSubView(v)}
-              className={`px-4 py-2 rounded-lg text-sm font-medium capitalize transition
-                ${subView === v ? 'bg-white text-gray-800 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>
-              {v === 'overview' ? '🚗 Vehicles' : v === 'expenses' ? '📋 Expenses' : '📊 Reports'}
+          {SUB_TABS.map(t => (
+            <button key={t.id} onClick={() => setSubView(t.id)}
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition
+                ${subView === t.id ? 'bg-white text-gray-800 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>
+              {t.label}
             </button>
           ))}
         </div>
@@ -701,7 +880,7 @@ export default function VehicleTab({ vehicles, expenses, loading }: VehicleTabPr
                 </svg>
                 Export XLSX
               </button>
-              <button onClick={openAddVehicle} className="btn-primary">
+              <button onClick={openAddVehicle} className="btn-primary flex items-center gap-2">
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4"/>
                 </svg>
@@ -711,13 +890,14 @@ export default function VehicleTab({ vehicles, expenses, loading }: VehicleTabPr
           )}
           {subView === 'expenses' && (
             <>
-              <button onClick={handleExportExpenses} className="btn-secondary flex items-center gap-2">
+              <button onClick={() => filteredExpenses.length > 0 && exportVehicleExpenses(filteredExpenses)}
+                className="btn-secondary flex items-center gap-2">
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
                 </svg>
                 Export XLSX
               </button>
-              <button onClick={openAddExpense} className="btn-primary">
+              <button onClick={openAddExpense} className="btn-primary flex items-center gap-2">
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4"/>
                 </svg>
@@ -739,20 +919,22 @@ export default function VehicleTab({ vehicles, expenses, loading }: VehicleTabPr
             <div className="card p-12 text-center">
               <div className="w-16 h-16 bg-gray-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
                 <svg className="w-8 h-8 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 17l-1.5-5.5L5 10h14l-1.5 1.5L16 17M3 17h18M5 10V8a2 2 0 012-2h10a2 2 0 012 2v2M9 17v1m6-1v1"/>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
+                    d="M8 17l-1.5-5.5L5 10h14l-1.5 1.5L16 17M3 17h18M5 10V8a2 2 0 012-2h10a2 2 0 012 2v2M9 17v1m6-1v1"/>
                 </svg>
               </div>
               <p className="text-gray-600 font-medium mb-1">No vehicles yet</p>
-              <p className="text-sm text-gray-400 mb-4">Add your first vehicle to start tracking expenses.</p>
+              <p className="text-sm text-gray-400 mb-4">Add your first vehicle to start tracking expenses and fuel.</p>
               <button onClick={openAddVehicle} className="btn-primary mx-auto">Add Vehicle</button>
             </div>
           ) : (
             <>
+              {/* Summary stats */}
               <div className="grid grid-cols-3 gap-4">
                 {[
-                  { label: 'Total Vehicles', value: vehicles.length, color: 'text-purple-700 bg-purple-50 border-purple-200' },
-                  { label: 'Total Expenses (All)', value: fmtShort(expenses.reduce((s, e) => s + e.cost, 0)), color: 'text-blue-700 bg-blue-50 border-blue-200' },
-                  { label: 'This Month', value: fmtShort(expenses.filter(e => e.date.startsWith(today.slice(0, 7))).reduce((s, e) => s + e.cost, 0)), color: 'text-green-700 bg-green-50 border-green-200' },
+                  { label: 'Total Vehicles',    value: String(vehicles.length),                                                                                      color: 'text-purple-700 bg-purple-50 border-purple-200' },
+                  { label: 'Total Expenses',    value: fmtShort(expenses.reduce((s, e) => s + e.cost, 0)),                                                          color: 'text-blue-700 bg-blue-50 border-blue-200'       },
+                  { label: 'This Month',        value: fmtShort(expenses.filter(e => e.date.startsWith(today.slice(0,7))).reduce((s, e) => s + e.cost, 0)),         color: 'text-green-700 bg-green-50 border-green-200'     },
                 ].map(s => (
                   <div key={s.label} className={`rounded-xl border p-4 ${s.color}`}>
                     <p className="text-sm font-medium opacity-80">{s.label}</p>
@@ -761,17 +943,33 @@ export default function VehicleTab({ vehicles, expenses, loading }: VehicleTabPr
                 ))}
               </div>
 
+              {/* Vehicle grid — 2 cols; expanded card spans both via col-span-2 */}
               <div className="grid grid-cols-2 gap-4">
-                {vehicles.map(v => (
-                  <VehicleCard key={v.id} vehicle={v} expenses={expensesForVehicle(v.id)}
-                    selected={selectedVId === v.id}
-                    onSelect={() => { setSelectedVId(p => p === v.id ? null : v.id); setSubView('expenses'); }}
-                    onEdit={() => openEditVehicle(v)}
-                    onDelete={() => { setDelVehicle(v); setDelErr(null); }}
-                  />
-                ))}
+                {vehicles.map(v =>
+                  expandedVId === v.id
+                    ? <ExpandedVehicleCard
+                        key={v.id}
+                        vehicle={v}
+                        expenses={expensesForVehicle(v.id)}
+                        onCollapse={() => setExpandedVId(null)}
+                        onEdit={() => openEditVehicle(v)}
+                        onDelete={() => { setDelVehicle(v); setDelErr(null); }}
+                        onViewExpenses={() => navigateToExpenses(v.id)}
+                        onViewPOL={() => navigateToPOL(v.id)}
+                        onLogUsage={() => navigateToUsage(v.id)}
+                      />
+                    : <CollapsedVehicleCard
+                        key={v.id}
+                        vehicle={v}
+                        expenses={expensesForVehicle(v.id)}
+                        onExpand={() => setExpandedVId(v.id)}
+                        onEdit={() => openEditVehicle(v)}
+                        onDelete={() => { setDelVehicle(v); setDelErr(null); }}
+                      />
+                )}
               </div>
 
+              {/* Recent expenses preview */}
               {expenses.length > 0 && (
                 <div className="card overflow-hidden">
                   <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
@@ -782,7 +980,7 @@ export default function VehicleTab({ vehicles, expenses, loading }: VehicleTabPr
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-gray-100 bg-gray-50">
-                          {['Date', 'Vehicle', 'Type', 'Cost', 'Vendor'].map(h => (
+                          {['Date','Vehicle','Type','Cost','Vendor'].map(h => (
                             <th key={h} className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wide px-5 py-3">{h}</th>
                           ))}
                         </tr>
@@ -809,7 +1007,26 @@ export default function VehicleTab({ vehicles, expenses, loading }: VehicleTabPr
         </div>
       )}
 
-      {/* ════ EXPENSES LOG ════ */}
+      {/* ════ POL ════ */}
+      {subView === 'pol' && (
+        <VehiclePOLComponent
+          vehicles={vehicles}
+          loading={loading}
+          initialVehicleId={polInitVId}
+        />
+      )}
+
+      {/* ════ USAGE LOG ════ */}
+      {subView === 'usage' && (
+        <VehicleUsageLog
+          vehicles={vehicles}
+          usage={usage}
+          loading={loading}
+          initialVehicleId={usageInitVId}
+        />
+      )}
+
+      {/* ════ EXPENSES ════ */}
       {subView === 'expenses' && (
         <div className="space-y-4">
           <div className="card px-5 py-4">
@@ -821,7 +1038,7 @@ export default function VehicleTab({ vehicles, expenses, loading }: VehicleTabPr
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-600 mb-1">Vehicle</label>
-                <select value={selectedVId || ''} onChange={e => { setSelectedVId(e.target.value || null); setPage(1); }} className="input-base bg-white w-auto">
+                <select value={filterVId || ''} onChange={e => { setFilterVId(e.target.value || null); setPage(1); }} className="input-base bg-white w-auto">
                   <option value="">All Vehicles</option>
                   {vehicles.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
                 </select>
@@ -839,8 +1056,8 @@ export default function VehicleTab({ vehicles, expenses, loading }: VehicleTabPr
                 <label className="block text-xs font-medium text-gray-600 mb-1">To</label>
                 <input type="date" value={filterTo} onChange={e => { setFilterTo(e.target.value); setPage(1); }} className="input-base w-auto"/>
               </div>
-              {(searchQ || filterType || filterFrom || filterTo || selectedVId) && (
-                <button onClick={() => { setSearchQ(''); setFilterType(''); setFilterFrom(''); setFilterTo(''); setSelectedVId(null); setPage(1); }}
+              {(searchQ || filterType || filterFrom || filterTo || filterVId) && (
+                <button onClick={() => { setSearchQ(''); setFilterType(''); setFilterFrom(''); setFilterTo(''); setFilterVId(null); setPage(1); }}
                   className="btn-secondary">Clear</button>
               )}
             </div>
@@ -862,7 +1079,7 @@ export default function VehicleTab({ vehicles, expenses, loading }: VehicleTabPr
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-gray-100 bg-gray-50">
-                    {['Date', 'Vehicle', 'Type', 'Cost', 'Vendor', 'Notes', 'Receipts', 'Actions'].map(h => (
+                    {['Date','Vehicle','Type','Cost','Vendor','Notes','Receipts','Actions'].map(h => (
                       <th key={h} className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wide px-5 py-3">{h}</th>
                     ))}
                   </tr>
@@ -933,7 +1150,7 @@ export default function VehicleTab({ vehicles, expenses, loading }: VehicleTabPr
             {totalPages > 1 && (
               <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-between">
                 <p className="text-xs text-gray-500">
-                  Showing {(page - 1) * PER_PAGE + 1}–{Math.min(page * PER_PAGE, filteredExpenses.length)} of {filteredExpenses.length}
+                  Showing {(page-1)*PER_PAGE+1}–{Math.min(page*PER_PAGE, filteredExpenses.length)} of {filteredExpenses.length}
                 </p>
                 <div className="flex gap-1">
                   {Array.from({ length: totalPages }, (_, i) => i + 1).map(p => (
@@ -953,13 +1170,15 @@ export default function VehicleTab({ vehicles, expenses, loading }: VehicleTabPr
           <div className="flex items-center gap-3">
             <label className="text-sm font-medium text-gray-700">Filter by vehicle:</label>
             <div className="flex gap-2 flex-wrap">
-              <button onClick={() => setSelectedVId(null)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition ${!selectedVId ? 'bg-purple-700 text-white border-purple-700' : 'border-gray-300 text-gray-600 hover:bg-gray-50'}`}>
+              <button onClick={() => setReportVId(null)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition
+                  ${!reportVId ? 'bg-purple-700 text-white border-purple-700' : 'border-gray-300 text-gray-600 hover:bg-gray-50'}`}>
                 All Vehicles
               </button>
               {vehicles.map(v => (
-                <button key={v.id} onClick={() => setSelectedVId(v.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition ${selectedVId === v.id ? 'bg-purple-700 text-white border-purple-700' : 'border-gray-300 text-gray-600 hover:bg-gray-50'}`}>
+                <button key={v.id} onClick={() => setReportVId(v.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition
+                    ${reportVId === v.id ? 'bg-purple-700 text-white border-purple-700' : 'border-gray-300 text-gray-600 hover:bg-gray-50'}`}>
                   {v.name}
                 </button>
               ))}
@@ -975,9 +1194,9 @@ export default function VehicleTab({ vehicles, expenses, loading }: VehicleTabPr
             <div className="card p-5">
               <p className="text-xs font-medium text-gray-500 mb-1">This Month</p>
               <p className="text-2xl font-bold text-blue-700">
-                {fmt(reportExpenses.filter(e => e.date.startsWith(today.slice(0, 7))).reduce((s, e) => s + e.cost, 0))}
+                {fmt(reportExpenses.filter(e => e.date.startsWith(today.slice(0,7))).reduce((s, e) => s + e.cost, 0))}
               </p>
-              <p className="text-xs text-gray-400 mt-1">{today.slice(0, 7)}</p>
+              <p className="text-xs text-gray-400 mt-1">{today.slice(0,7)}</p>
             </div>
             <div className="card p-5">
               <p className="text-xs font-medium text-gray-500 mb-1">Avg per Month</p>
@@ -999,13 +1218,13 @@ export default function VehicleTab({ vehicles, expenses, loading }: VehicleTabPr
             </div>
           </div>
 
-          {!selectedVId && vehicles.length > 1 && (
+          {!reportVId && vehicles.length > 1 && (
             <div className="card p-5">
               <h3 className="text-sm font-semibold text-gray-800 mb-4">Per-Vehicle Comparison</h3>
               <div className="space-y-3">
                 {vehicles.map(v => {
                   const vtotal = expensesForVehicle(v.id).reduce((s, e) => s + e.cost, 0);
-                  const pct = grandTotal > 0 ? (vtotal / grandTotal) * 100 : 0;
+                  const pct    = grandTotal > 0 ? (vtotal / grandTotal) * 100 : 0;
                   return (
                     <div key={v.id}>
                       <div className="flex items-center justify-between mb-1">
@@ -1129,6 +1348,7 @@ export default function VehicleTab({ vehicles, expenses, loading }: VehicleTabPr
           </div>
         </div>
       )}
+
     </div>
   );
 }
