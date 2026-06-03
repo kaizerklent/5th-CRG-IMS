@@ -624,7 +624,7 @@ function SystemSettingsSection() {
       </div>
 
       <div className="border-t border-gray-100 pt-5">
-        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Vendor Return</p>
+        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Turn Ins</p>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Return Threshold <span className="text-xs text-gray-400">(₱ minimum item value)</span></label>
           <div className="relative w-52">
@@ -684,7 +684,7 @@ function AuditLogSection() {
   }
 
   function actionLabel(a: string): string {
-    if (a === 'vendorReturn') return 'Vendor Return';
+    if (a === 'vendorReturn') return 'Turn Ins';
     if (a === 'consume')      return 'Consumed';
     return a.charAt(0).toUpperCase() + a.slice(1);
   }
@@ -1106,11 +1106,11 @@ function ProfileSection({ user }: { user: any }) {
 // ─── Developer Contacts ────────────────────────────────────────────────────────
 
 const DEVELOPER_CONTACTS = [
-  { name: 'Juan dela Cruz', role: 'Lead Developer',    email: 'juan.delacruz@placeholder.com', phone: '+63 917 123 4567', github: 'https://github.com/juandelacruz' },
-  { name: 'Maria Santos',   role: 'Frontend Developer', email: 'maria.santos@placeholder.com',  phone: '+63 918 234 5678', github: 'https://github.com/mariasantos' },
-  { name: 'Carlos Reyes',   role: 'Backend Developer',  email: 'carlos.reyes@placeholder.com',  phone: '+63 919 345 6789', github: 'https://github.com/carlosreyes' },
-  { name: 'Ana Gonzales',   role: 'UI/UX Designer',     email: 'ana.gonzales@placeholder.com',  phone: '+63 920 456 7890', github: 'https://github.com/anagonzales' },
-  { name: 'Ramon Torres',   role: 'Systems Analyst',    email: 'ramon.torres@placeholder.com',  phone: '+63 921 567 8901', github: 'https://github.com/ramontorres' },
+  { name: 'Kaizer Klent Auceran', email: 'juan.delacruz@placeholder.com', phone: '+63 917 123 4567', github: 'https://github.com/juandelacruz' },
+  { name: 'Keshier Jan Pialan',         email: 'keshierjanpilan@gmail.com',  phone: '09566932152', github: 'https://github.com/Kjans4' },
+  { name: 'Ghimby Fabian',    email: 'carlos.reyes@placeholder.com',  phone: '+63 919 345 6789', github: 'https://github.com/carlosreyes' },
+  { name: 'Mariel Inojales',    email: 'ana.gonzales@placeholder.com',  phone: '+63 920 456 7890', github: 'https://github.com/anagonzales' },
+  { name: 'Ivanne Marie Obediente',    email: 'ramon.torres@placeholder.com',  phone: '+63 921 567 8901', github: 'https://github.com/ramontorres' },
 ];
 
 function DeveloperCard({ dev }: { dev: typeof DEVELOPER_CONTACTS[0] }) {
@@ -1123,7 +1123,6 @@ function DeveloperCard({ dev }: { dev: typeof DEVELOPER_CONTACTS[0] }) {
         </div>
         <div className="min-w-0">
           <p className="text-sm font-semibold text-gray-800 truncate">{dev.name}</p>
-          <p className="text-xs text-gray-500 truncate">{dev.role}</p>
         </div>
       </div>
       <div className="space-y-1.5">

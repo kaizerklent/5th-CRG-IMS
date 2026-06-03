@@ -526,7 +526,7 @@ export async function submitVendorReturn(
     itemId:   item.id,
     itemName: item.name,
     adminName,
-    details:  `Vendor Return: ${item.name}${item.inventoryNumber ? ` (${item.inventoryNumber})` : ''} returned to ${data.vendorName} and removed from inventory. Reason: ${data.reason}`,
+    details:  `Vendor Return: ${item.name}${item.inventoryNumber ? ` (${item.inventoryNumber})` : ''} turned in to ${data.vendorName} and removed from inventory. Reason: ${data.reason}`,
   });
   return returnRef.id;
 }

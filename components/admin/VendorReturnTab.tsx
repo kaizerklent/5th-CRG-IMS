@@ -42,7 +42,7 @@ function Spinner({ sm }: { sm?: boolean }) {
   );
 }
 
-// ─── Multi-photo uploader (proof of return) ───────────────────────────────────
+// ─── Multi-photo uploader (proof of turn in) ──────────────────────────────────
 
 interface MultiProofUploaderProps {
   urls: string[];
@@ -89,7 +89,7 @@ function MultiProofUploader({ urls, onAdd, onRemove }: MultiProofUploaderProps) 
   return (
     <div className="space-y-3">
       <label className="block text-sm font-medium text-gray-700">
-        Proof of Return Photos
+        Proof of Turn In Photos
         <span className="text-xs text-gray-400 font-normal ml-1">(optional — multiple allowed)</span>
       </label>
 
@@ -198,7 +198,7 @@ function MultiProofUploader({ urls, onAdd, onRemove }: MultiProofUploaderProps) 
           onClick={() => setLightbox(null)}>
           <div className="relative max-w-2xl w-full" onClick={e => e.stopPropagation()}>
             <div className="bg-orange-600 text-white px-4 py-3 rounded-t-xl flex items-center justify-between">
-              <span className="text-sm font-semibold">Proof of Return Photo</span>
+              <span className="text-sm font-semibold">Proof of Turn In Photo</span>
               <button onClick={() => setLightbox(null)}
                 className="w-7 h-7 bg-orange-700 hover:bg-orange-800 rounded-lg flex items-center justify-center transition">
                 <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -206,7 +206,7 @@ function MultiProofUploader({ urls, onAdd, onRemove }: MultiProofUploaderProps) 
                 </svg>
               </button>
             </div>
-            <img src={lightbox} alt="Proof of return"
+            <img src={lightbox} alt="Proof of turn in"
               className="w-full max-h-[75vh] object-contain rounded-b-xl shadow-2xl bg-gray-900"/>
           </div>
         </div>
@@ -215,7 +215,7 @@ function MultiProofUploader({ urls, onAdd, onRemove }: MultiProofUploaderProps) 
   );
 }
 
-// ─── Return Form Modal ────────────────────────────────────────────────────────
+// ─── Turn In Form Modal ───────────────────────────────────────────────────────
 
 interface ReturnFormData {
   vendorName: string;
@@ -255,20 +255,20 @@ function ReturnFormModal({ item, onClose, onConfirm }: {
     try {
       await onConfirm(form);
     } catch {
-      setErr('Failed to process return. Please try again.');
+      setErr('Failed to process turn in. Please try again.');
       setBusy(false);
     }
   }
 
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4"
-      role="dialog" aria-modal="true" aria-label="Process Vendor Return">
+      role="dialog" aria-modal="true" aria-label="Process Turn In">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col">
 
         {/* Header */}
         <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between flex-shrink-0">
           <div>
-            <h3 className="text-lg font-semibold text-gray-800">Process Vendor Return</h3>
+            <h3 className="text-lg font-semibold text-gray-800">Process Turn In</h3>
             <p className="text-sm text-gray-500 mt-0.5">{item.name}</p>
           </div>
           <button onClick={onClose} aria-label="Close"
@@ -307,7 +307,7 @@ function ReturnFormModal({ item, onClose, onConfirm }: {
               <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd"/>
             </svg>
             <p className="text-xs text-amber-700">
-              This will mark the item as <strong>"Returned to Vendor"</strong> in inventory.
+              This will mark the item as <strong>"Turned In"</strong> in inventory.
               The item will remain in the system but will no longer appear as Available.
             </p>
           </div>
@@ -351,13 +351,13 @@ function ReturnFormModal({ item, onClose, onConfirm }: {
             </div>
           </div>
 
-          {/* Return details */}
+          {/* Turn in details */}
           <div>
-            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Return Details</p>
+            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Turn In Details</p>
             <div className="space-y-3">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Return Date <span className="text-red-500">*</span>
+                  Turn In Date <span className="text-red-500">*</span>
                 </label>
                 <input type="date" value={form.returnDate}
                   onChange={e => upd('returnDate', e.target.value)}
@@ -369,7 +369,7 @@ function ReturnFormModal({ item, onClose, onConfirm }: {
                 </label>
                 <textarea value={form.reason}
                   onChange={e => upd('reason', e.target.value)}
-                  rows={3} placeholder="Why is this item being returned? e.g. Defective unit, warranty claim, upgrade replacement..."
+                  rows={3} placeholder="Why is this item being turned in? e.g. Defective unit, warranty claim, upgrade replacement..."
                   className="input-base resize-none"/>
               </div>
               <div>
@@ -407,7 +407,7 @@ function ReturnFormModal({ item, onClose, onConfirm }: {
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/>
                   </svg>
-                  Confirm Return
+                  Confirm Turn In
                 </>
             }
           </button>
@@ -420,8 +420,8 @@ function ReturnFormModal({ item, onClose, onConfirm }: {
 // ─── Proof Photos Cell (in records table) ─────────────────────────────────────
 
 function ProofPhotosCell({ urls }: { urls: string[] }) {
-  const [lightbox, setLightbox]   = useState<number | null>(null);
-  const [idx, setIdx]             = useState(0);
+  const [lightbox, setLightbox] = useState<number | null>(null);
+  const [idx, setIdx]           = useState(0);
 
   if (urls.length === 0) return <span className="text-gray-300 text-xs">—</span>;
 
@@ -476,7 +476,7 @@ function ProofPhotosCell({ urls }: { urls: string[] }) {
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/>
                 </svg>
-                <span className="text-sm font-semibold">Proof of Return</span>
+                <span className="text-sm font-semibold">Proof of Turn In</span>
                 {urls.length > 1 && <span className="text-xs text-orange-200">{idx + 1} / {urls.length}</span>}
               </div>
               <button onClick={() => setLightbox(null)}
@@ -526,17 +526,17 @@ export default function VendorReturnTab({ items, loadingInventory }: VendorRetur
   const settings  = useSystemSettings();
   const threshold = settings.vendorReturnThreshold;
 
-  const [subView, setSubView]       = useState<SubView>('eligible');
-  const [returns, setReturns]       = useState<VendorReturn[]>([]);
+  const [subView, setSubView]               = useState<SubView>('eligible');
+  const [returns, setReturns]               = useState<VendorReturn[]>([]);
   const [loadingReturns, setLoadingReturns] = useState(true);
-  const [formItem, setFormItem]     = useState<InventoryItem | null>(null);
-  const [success, setSuccess]       = useState<string | null>(null);
+  const [formItem, setFormItem]             = useState<InventoryItem | null>(null);
+  const [success, setSuccess]               = useState<string | null>(null);
 
   // Records filters
-  const [search, setSearch]   = useState('');
+  const [search, setSearch]     = useState('');
   const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate]   = useState('');
-  const [page, setPage]       = useState(1);
+  const [toDate, setToDate]     = useState('');
+  const [page, setPage]         = useState(1);
   const PER_PAGE = settings.itemsPerPage;
 
   useEffect(() => {
@@ -547,7 +547,7 @@ export default function VendorReturnTab({ items, loadingInventory }: VendorRetur
     return () => unsub();
   }, []);
 
-  // Eligible items — value >= threshold AND not already returned to vendor
+  // Eligible items — value >= threshold AND not already turned in
   const eligibleItems = useMemo(() =>
     items.filter(i =>
       i.value != null &&
@@ -581,7 +581,7 @@ export default function VendorReturnTab({ items, loadingInventory }: VendorRetur
     if (!formItem) return;
     await submitVendorReturn(formItem, data, adminName);
     setFormItem(null);
-    setSuccess(`"${formItem.name}" has been successfully returned to ${data.vendorName}.`);
+    setSuccess(`"${formItem.name}" has been successfully turned in to ${data.vendorName}.`);
     setTimeout(() => setSuccess(null), 5000);
     setSubView('records');
   }
@@ -615,7 +615,7 @@ export default function VendorReturnTab({ items, loadingInventory }: VendorRetur
           <button onClick={() => setSubView('records')}
             className={`px-4 py-2 rounded-lg text-sm font-medium transition
               ${subView === 'records' ? 'bg-white text-gray-800 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>
-            📋 Return Records
+            📋 Turn In Records
             {returns.length > 0 && (
               <span className="ml-2 bg-gray-200 text-gray-600 text-xs font-semibold px-1.5 py-0.5 rounded-full">
                 {returns.length}
@@ -648,7 +648,7 @@ export default function VendorReturnTab({ items, loadingInventory }: VendorRetur
                 </svg>
               </div>
               <p className="text-sm text-orange-800">
-                Items valued <strong>{fmt(threshold)} and above</strong> are listed here for potential vendor return.
+                Items valued <strong>{fmt(threshold)} and above</strong> are listed here as eligible for turn in.
               </p>
             </div>
             <p className="text-xs text-orange-600 whitespace-nowrap flex-shrink-0">
@@ -694,7 +694,7 @@ export default function VendorReturnTab({ items, loadingInventory }: VendorRetur
                         <div>
                           <p className="text-sm font-medium text-gray-600">No eligible items</p>
                           <p className="text-xs text-gray-400 mt-1">
-                            No items currently meet the return threshold of {fmt(threshold)}.
+                            No items currently meet the turn in threshold of {fmt(threshold)}.
                           </p>
                           <p className="text-xs text-gray-400 mt-0.5">
                             Add a value to inventory items to see them here.
@@ -746,7 +746,7 @@ export default function VendorReturnTab({ items, loadingInventory }: VendorRetur
                             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/>
                             </svg>
-                            Process Return
+                            Process Turn In
                           </button>
                         </td>
                       </tr>
@@ -759,7 +759,7 @@ export default function VendorReturnTab({ items, loadingInventory }: VendorRetur
         </div>
       )}
 
-      {/* ════ RETURN RECORDS ════ */}
+      {/* ════ TURN IN RECORDS ════ */}
       {subView === 'records' && (
         <div className="space-y-4">
 
@@ -789,7 +789,7 @@ export default function VendorReturnTab({ items, loadingInventory }: VendorRetur
           <div className="card overflow-hidden">
             <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
               <h3 className="text-sm font-semibold text-gray-800">
-                Return Records
+                Turn In Records
                 <span className="ml-2 bg-gray-100 text-gray-600 text-xs font-semibold px-2 py-0.5 rounded-full">
                   {loadingReturns ? '…' : `${filteredReturns.length} records`}
                 </span>
@@ -810,7 +810,7 @@ export default function VendorReturnTab({ items, loadingInventory }: VendorRetur
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-gray-100 bg-gray-50">
-                    {['Item', 'Inv. No.', 'Value', 'Vendor', 'Return Date', 'Reason', 'Proof', 'Processed By'].map(h => (
+                    {['Item', 'Inv. No.', 'Value', 'Vendor', 'Turn In Date', 'Reason', 'Proof', 'Processed By'].map(h => (
                       <th key={h} className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wide px-5 py-3">{h}</th>
                     ))}
                   </tr>
@@ -832,11 +832,11 @@ export default function VendorReturnTab({ items, loadingInventory }: VendorRetur
                         </div>
                         <div>
                           <p className="text-sm font-medium text-gray-600">
-                            {hasFilters ? 'No records match your filters.' : 'No vendor returns yet.'}
+                            {hasFilters ? 'No records match your filters.' : 'No turn ins yet.'}
                           </p>
                           {!hasFilters && (
                             <p className="text-xs text-gray-400 mt-1">
-                              Process a return from the Eligible Items tab to see records here.
+                              Process a turn in from the Eligible Items tab to see records here.
                             </p>
                           )}
                         </div>
@@ -886,7 +886,7 @@ export default function VendorReturnTab({ items, loadingInventory }: VendorRetur
         </div>
       )}
 
-      {/* ── Return Form Modal ── */}
+      {/* ── Turn In Form Modal ── */}
       {formItem && (
         <ReturnFormModal
           item={formItem}

@@ -29,7 +29,7 @@ const TAB_LABELS: Record<TabId, string> = {
   inventory:       'Inventory',
   history:         'History',
   vehicle:         'Vehicles',
-  'vendor-return': 'Vendor Returns',
+  'vendor-return': 'Turn Ins',
   profile:         'Profile',
 };
 

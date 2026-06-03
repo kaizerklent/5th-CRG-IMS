@@ -141,12 +141,12 @@ export function exportVendorReturns(returns: VendorReturn[]) {
   }));
 
   const wb = XLSX.utils.book_new();
-  sheet(wb, 'Vendor Returns', rows, [
+  sheet(wb, 'Turn Ins', rows, [
     { wch: 30 }, { wch: 16 }, { wch: 16 }, { wch: 14 },
     { wch: 14 }, { wch: 28 }, { wch: 20 }, { wch: 35 },
     { wch: 14 }, { wch: 40 }, { wch: 30 }, { wch: 12 }, { wch: 20 },
   ]);
-  download(wb, `vendor-returns-${today()}.xlsx`);
+  download(wb, `turn-ins-${today()}.xlsx`);
 }
 
 // ─── Admin History ────────────────────────────────────────────────────────────
