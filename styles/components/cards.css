@@ -1,0 +1,171 @@
+@layer components {
+  /* ── Base card ── */
+  .card {
+    @apply bg-white rounded-xl border border-gray-200;
+  }
+
+  .card-hover {
+    @apply bg-white rounded-xl border border-gray-200
+           transition-all hover:shadow-md hover:border-gray-300 cursor-pointer;
+  }
+
+  .card-purple {
+    @apply bg-white rounded-xl border border-purple-200
+           ring-2 ring-purple-100 overflow-hidden;
+  }
+
+  .card-orange {
+    @apply bg-white rounded-xl border border-orange-200 overflow-hidden;
+  }
+
+  /* ── Stat cards ── */
+  .stat-card-purple {
+    @apply rounded-xl border p-5 bg-purple-50 border-purple-200 text-purple-700;
+  }
+
+  .stat-card-blue {
+    @apply rounded-xl border p-5 bg-blue-50 border-blue-200 text-blue-700;
+  }
+
+  .stat-card-red {
+    @apply rounded-xl border p-5 bg-red-50 border-red-200 text-red-700;
+  }
+
+  .stat-card-yellow {
+    @apply rounded-xl border p-5 bg-yellow-50 border-yellow-200 text-yellow-700;
+  }
+
+  .stat-card-green {
+    @apply rounded-xl border p-5 bg-green-50 border-green-200 text-green-700;
+  }
+
+  .stat-card-teal {
+    @apply rounded-xl border p-5 bg-teal-50 border-teal-200 text-teal-700;
+  }
+
+  .stat-card-orange {
+    @apply rounded-xl border p-5 bg-orange-50 border-orange-200 text-orange-700;
+  }
+
+  /* ── Alert / banner cards ── */
+  .banner-error {
+    @apply bg-red-50 border border-red-200 rounded-xl px-5 py-4;
+  }
+
+  .banner-warning {
+    @apply bg-yellow-50 border border-yellow-200 rounded-xl px-5 py-4;
+  }
+
+  .banner-success {
+    @apply bg-green-50 border border-green-200 rounded-xl px-5 py-4;
+  }
+
+  .banner-info {
+    @apply bg-blue-50 border border-blue-200 rounded-xl px-5 py-4;
+  }
+
+  .banner-orange {
+    @apply bg-orange-50 border border-orange-200 rounded-xl px-5 py-4;
+  }
+
+  .banner-amber {
+    @apply bg-amber-50 border border-amber-200 rounded-xl px-4 py-3;
+  }
+
+  /* ── Section card (collapsible) ── */
+  .section-card {
+    @apply bg-white rounded-xl border border-gray-200 overflow-hidden;
+  }
+
+  .section-card-header {
+    @apply w-full flex items-center justify-between px-6 py-4
+           hover:bg-gray-50 transition text-left;
+  }
+
+  .section-card-body {
+    @apply px-6 pb-6 pt-1 border-t border-gray-100;
+  }
+
+  /* ── Modal card ── */
+  .modal-overlay {
+    @apply fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4;
+  }
+
+  .modal-card {
+    @apply bg-white rounded-2xl shadow-2xl w-full;
+  }
+
+  .modal-header {
+    @apply px-6 py-5 border-b border-gray-100 flex items-center justify-between flex-shrink-0;
+  }
+
+  .modal-body {
+    @apply overflow-y-auto flex-1 px-6 py-5;
+  }
+
+  .modal-footer {
+    @apply px-6 py-4 border-t border-gray-100 flex gap-3 flex-shrink-0;
+  }
+
+  /* ── Detail field (key-value display) ── */
+  .detail-field {
+    @apply bg-gray-50 rounded-lg px-3 py-2.5;
+  }
+
+  .detail-field-label {
+    @apply text-xs text-gray-500 mb-0.5;
+  }
+
+  .detail-field-value {
+    @apply font-medium text-gray-800 text-sm;
+  }
+
+  /* ── Image thumbnail ── */
+  .img-thumb {
+    @apply w-9 h-9 rounded-lg bg-gray-100 flex items-center justify-center
+           flex-shrink-0 overflow-hidden;
+  }
+
+  .img-thumb-lg {
+    @apply w-14 h-14 rounded-xl bg-gray-100 flex items-center justify-center
+           flex-shrink-0 overflow-hidden;
+  }
+
+  /* ── Lightbox ── */
+  .lightbox-overlay {
+    @apply fixed inset-0 bg-black/85 flex items-center justify-center z-50 p-4;
+  }
+
+  .lightbox-header-gray {
+    @apply bg-gray-900 text-white px-4 py-3 rounded-t-xl flex items-center justify-between;
+  }
+
+  .lightbox-header-red {
+    @apply bg-red-600 text-white px-4 py-3 rounded-t-xl flex items-center justify-between;
+  }
+
+  .lightbox-header-orange {
+    @apply bg-orange-600 text-white px-4 py-3 rounded-t-xl flex items-center justify-between;
+  }
+
+  .lightbox-body {
+    @apply relative bg-gray-900 rounded-b-xl overflow-hidden;
+  }
+
+  /* ── Empty state ── */
+  .empty-state {
+    @apply flex flex-col items-center gap-3 py-16 text-center;
+  }
+
+  .empty-state-icon {
+    @apply w-14 h-14 bg-gray-100 rounded-2xl flex items-center justify-center;
+  }
+
+  .empty-state-title {
+    @apply text-sm font-medium text-gray-600;
+  }
+
+  .empty-state-desc {
+    @apply text-xs text-gray-400 mt-1;
+  }
+}

@@ -13,18 +13,19 @@ interface BorrowTabProps {
 
 function Spinner() {
   return (
-    <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+    <svg className="spinner-sm" fill="none" viewBox="0 0 24 24">
       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
       <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"/>
     </svg>
   );
 }
 
-function ImgOrPlaceholder({ url, name }: { url: string|null; name: string }) {
+function ImgOrPlaceholder({ url, name }: { url: string | null; name: string }) {
   return url
     ? <img src={url} alt={name} className="w-full h-full object-cover"/>
     : <svg className="w-5 h-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
+          d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
       </svg>;
 }
@@ -86,14 +87,14 @@ const COND_COLOR: Record<string, string> = {
 
 function DetailField({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="bg-gray-50 rounded-lg px-3 py-2">
-      <p className="text-xs text-gray-500 mb-0.5">{label}</p>
-      <p className="text-sm font-medium text-gray-800">{String(value) || '—'}</p>
+    <div className="detail-field">
+      <p className="detail-field-label">{label}</p>
+      <p className="detail-field-value">{String(value) || '—'}</p>
     </div>
   );
 }
 
-// ── Image carousel for the expanded item panel ────────────────────────────────
+// ── Image carousel ────────────────────────────────────────────────────────────
 
 function ItemImageCarousel({ urls }: { urls: string[] }) {
   const [idx, setIdx] = useState(0);
@@ -139,16 +140,21 @@ function ItemImageCarousel({ urls }: { urls: string[] }) {
             {idx + 1} / {urls.length}
           </div>
           <button onClick={prev} className="absolute left-2 top-1/2 -translate-y-1/2 w-7 h-7 bg-black/50 hover:bg-black/75 rounded-full flex items-center justify-center transition opacity-0 group-hover:opacity-100">
-            <svg className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7"/></svg>
+            <svg className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7"/>
+            </svg>
           </button>
           <button onClick={next} className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 bg-black/50 hover:bg-black/75 rounded-full flex items-center justify-center transition opacity-0 group-hover:opacity-100">
-            <svg className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7"/></svg>
+            <svg className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7"/>
+            </svg>
           </button>
         </div>
         <div className="flex gap-1.5 overflow-x-auto pb-1">
           {urls.map((url, i) => (
             <button key={i} type="button" onClick={() => setIdx(i)}
-              className={`flex-shrink-0 w-10 h-10 rounded-lg overflow-hidden border-2 transition ${i === idx ? 'border-purple-500' : 'border-transparent hover:border-gray-300'}`}>
+              className={`flex-shrink-0 w-10 h-10 rounded-lg overflow-hidden border-2 transition
+                ${i === idx ? 'border-purple-500' : 'border-transparent hover:border-gray-300'}`}>
               <img src={url} alt={`Thumb ${i + 1}`} className="w-full h-full object-cover"/>
             </button>
           ))}
@@ -156,7 +162,7 @@ function ItemImageCarousel({ urls }: { urls: string[] }) {
         <div className="flex items-center gap-1.5 justify-center">
           {urls.map((_, i) => (
             <button key={i} onClick={() => setIdx(i)}
-              className={`rounded-full transition-all duration-200 ${i === idx ? 'w-3.5 h-2 bg-purple-600' : 'w-2 h-2 bg-gray-300 hover:bg-purple-400'}`}/>
+              className={i === idx ? 'dot-active-purple' : 'dot-inactive-purple'}/>
           ))}
         </div>
       </div>
@@ -167,34 +173,42 @@ function ItemImageCarousel({ urls }: { urls: string[] }) {
   );
 }
 
-function CarouselLightbox({ urls, startIndex, onClose }: { urls: string[]; startIndex: number; onClose: () => void }) {
+function CarouselLightbox({ urls, startIndex, onClose }: {
+  urls: string[]; startIndex: number; onClose: () => void;
+}) {
   const [idx, setIdx] = useState(startIndex);
   const prev = () => setIdx(i => (i - 1 + urls.length) % urls.length);
   const next = () => setIdx(i => (i + 1) % urls.length);
 
   return (
-    <div className="fixed inset-0 bg-black/85 flex items-center justify-center z-[60] p-4 cursor-zoom-out" onClick={onClose}>
+    <div className="lightbox-overlay cursor-zoom-out" onClick={onClose}>
       <div className="relative max-w-3xl w-full flex flex-col" onClick={e => e.stopPropagation()}>
-        <div className="bg-gray-900 text-white px-4 py-3 rounded-t-xl flex items-center justify-between">
+        <div className="lightbox-header-gray">
           <div className="flex items-center gap-2">
             <span className="text-sm font-semibold">Photo {idx + 1} of {urls.length}</span>
             {idx === 0 && <span className="text-xs bg-purple-700 text-white px-2 py-0.5 rounded-full">Primary</span>}
           </div>
-          <button onClick={onClose} className="w-7 h-7 bg-gray-700 hover:bg-gray-600 rounded-lg flex items-center justify-center transition" aria-label="Close lightbox">
+          <button onClick={onClose}
+            className="w-7 h-7 bg-gray-700 hover:bg-gray-600 rounded-lg flex items-center justify-center transition"
+            aria-label="Close lightbox">
             <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/>
             </svg>
           </button>
         </div>
-        <div className="relative bg-gray-900 rounded-b-xl overflow-hidden">
+        <div className="lightbox-body">
           <img src={urls[idx]} alt={`Item photo ${idx + 1}`} className="w-full max-h-[75vh] object-contain"/>
           {urls.length > 1 && (
             <>
               <button onClick={prev} className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 bg-black/50 hover:bg-black/75 rounded-full flex items-center justify-center transition">
-                <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7"/></svg>
+                <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7"/>
+                </svg>
               </button>
               <button onClick={next} className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 bg-black/50 hover:bg-black/75 rounded-full flex items-center justify-center transition">
-                <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7"/></svg>
+                <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7"/>
+                </svg>
               </button>
             </>
           )}
@@ -203,7 +217,7 @@ function CarouselLightbox({ urls, startIndex, onClose }: { urls: string[]; start
           <div className="flex items-center gap-1.5 justify-center mt-3">
             {urls.map((_, i) => (
               <button key={i} onClick={() => setIdx(i)}
-                className={`rounded-full transition-all duration-200 ${i === idx ? 'w-4 h-2.5 bg-white' : 'w-2.5 h-2.5 bg-white/40 hover:bg-white/70'}`}/>
+                className={i === idx ? 'dot-active' : 'dot-inactive'}/>
             ))}
           </div>
         )}
@@ -229,7 +243,7 @@ function ItemRow({
 
   return (
     <div className={`border-b border-gray-100 transition ${isSelected ? 'bg-purple-50' : 'bg-white'}`}>
-      {/* ── Collapsed row ── */}
+      {/* Collapsed row */}
       <div className="flex items-center gap-3 px-5 py-3.5">
         <button
           type="button"
@@ -246,7 +260,7 @@ function ItemRow({
         </button>
 
         <div
-          className="w-10 h-10 rounded-lg bg-gray-100 flex items-center justify-center flex-shrink-0 overflow-hidden cursor-pointer relative"
+          className="img-thumb cursor-pointer relative"
           onClick={onToggle}
         >
           <ImgOrPlaceholder url={primaryImg} name={item.name}/>
@@ -272,25 +286,26 @@ function ItemRow({
           onClick={() => setExpanded(p => !p)}
           aria-label={expanded ? 'Collapse item details' : 'Expand item details'}
           aria-expanded={expanded}
-          className="p-1.5 rounded-lg text-gray-400 hover:text-purple-700 hover:bg-purple-50 transition flex-shrink-0"
+          className="btn-icon text-gray-400 hover:text-purple-700 hover:bg-purple-50 flex-shrink-0"
         >
-          <svg className={`w-4 h-4 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <svg className={`w-4 h-4 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}
+            fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7"/>
           </svg>
         </button>
       </div>
 
-      {/* ── Expanded detail panel ── */}
+      {/* Expanded detail panel */}
       {expanded && (
         <div className="px-5 pb-5 pt-1 border-t border-gray-100 space-y-4 bg-white">
           {imgs.length > 0 && (
             <div>
-              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Photos ({imgs.length})</p>
+              <p className="form-section-title">Photos ({imgs.length})</p>
               <ItemImageCarousel urls={imgs}/>
             </div>
           )}
           <div>
-            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Item Details</p>
+            <p className="form-section-title">Item Details</p>
             <div className="grid grid-cols-2 gap-2">
               <DetailField label="Category"      value={item.category}/>
               <DetailField label="Asset Type"    value={item.isUnique ? 'Unique Asset' : 'Bulk Item'}/>
@@ -300,22 +315,22 @@ function ItemRow({
               <DetailField label="Office Owner"  value={item.officeOwner || '—'}/>
               <DetailField label="Date Acquired" value={formatDate(item.dateAcquired)}/>
               <DetailField label="Last Inventory" value={formatDate(item.inventoryDate)}/>
-              <div className="col-span-2 bg-gray-50 rounded-lg px-3 py-2">
-                <p className="text-xs text-gray-500 mb-1">Condition</p>
+              <div className="col-span-2 detail-field">
+                <p className="detail-field-label">Condition</p>
                 <span className={`text-xs font-medium px-2.5 py-0.5 rounded-full ${COND_COLOR[item.condition] || 'bg-gray-100 text-gray-700'}`}>
                   {item.condition}
                 </span>
               </div>
               {item.notes && (
-                <div className="col-span-2 bg-gray-50 rounded-lg px-3 py-2">
-                  <p className="text-xs text-gray-500 mb-0.5">Notes</p>
+                <div className="col-span-2 detail-field">
+                  <p className="detail-field-label">Notes</p>
                   <p className="text-sm text-gray-800">{item.notes}</p>
                 </div>
               )}
             </div>
           </div>
           <div>
-            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Property Sticker</p>
+            <p className="form-section-title">Property Sticker</p>
             <PropertySticker item={item}/>
           </div>
           <div className="flex items-center gap-3 pt-1">
@@ -346,7 +361,7 @@ function ItemRow({
   );
 }
 
-// ─── Main BorrowTab ───────────────────────────────────────────────────────────
+// ── Main BorrowTab ────────────────────────────────────────────────────────────
 
 export default function BorrowTab({ items, loadingItems, categories }: BorrowTabProps) {
   const settings = useSystemSettings();
@@ -362,7 +377,7 @@ export default function BorrowTab({ items, loadingItems, categories }: BorrowTab
   const [notes, setNotes]           = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess]       = useState(false);
-  const [error, setError]           = useState<string|null>(null);
+  const [error, setError]           = useState<string | null>(null);
 
   const defaultReturn = useMemo(() => {
     const d = new Date();
@@ -374,13 +389,11 @@ export default function BorrowTab({ items, loadingItems, categories }: BorrowTab
     setReturnDate(prev => prev || defaultReturn);
   }, [defaultReturn]);
 
-  // Remove selected items that became unavailable in real-time
   useEffect(() => {
     const ids = new Set(items.map(i => i.id));
     setSelected(prev => prev.filter(s => ids.has(s.item.id)));
   }, [items]);
 
-  // Category names for the filter dropdown
   const catNames = categories.map(c => c.name);
 
   const filtered = items.filter(item => {
@@ -424,9 +437,9 @@ export default function BorrowTab({ items, loadingItems, categories }: BorrowTab
   }
 
   return (
-    <div className="w-full space-y-4">
+    <div className="page-section">
       {success && (
-        <div className="bg-green-50 border border-green-200 rounded-xl p-4 flex items-center gap-3">
+        <div className="banner-success flex items-center gap-3">
           <svg className="w-5 h-5 text-green-600 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
             <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd"/>
           </svg>
@@ -434,10 +447,10 @@ export default function BorrowTab({ items, loadingItems, categories }: BorrowTab
         </div>
       )}
       {error && (
-        <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-800">{error}</div>
+        <div className="banner-error text-sm text-red-800">{error}</div>
       )}
 
-      <div className="grid grid-cols-2 gap-6">
+      <div className="grid-2-col">
         {/* ── Item picker ── */}
         <div className="card overflow-hidden">
           <div className="px-5 py-4 border-b border-gray-100 space-y-2">
@@ -459,7 +472,6 @@ export default function BorrowTab({ items, loadingItems, categories }: BorrowTab
               onChange={e => setSearch(e.target.value)}
               className="input-base"
             />
-            {/* Category filter — live from Firestore */}
             <select
               value={cat}
               onChange={e => setCat(e.target.value)}
@@ -473,7 +485,7 @@ export default function BorrowTab({ items, loadingItems, categories }: BorrowTab
 
           <div className="divide-y-0 max-h-[540px] overflow-y-auto">
             {loadingItems
-              ? <div className="py-8 flex items-center justify-center gap-2 text-gray-400 text-sm"><Spinner/>Loading...</div>
+              ? <div className="loading-section-sm gap-2 text-sm"><Spinner/>Loading...</div>
               : filtered.length === 0
                 ? <p className="text-sm text-gray-500 text-center py-8">No available items found.</p>
                 : filtered.map(item => (
@@ -528,38 +540,48 @@ export default function BorrowTab({ items, loadingItems, categories }: BorrowTab
           <h3 className="text-sm font-semibold text-gray-800 mb-4">Borrower Information</h3>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Full Name <span className="text-red-500">*</span></label>
+              <label className="form-label">Full Name <span className="text-red-500">*</span></label>
               <input type="text" required value={name} onChange={e => setName(e.target.value)}
                 placeholder="e.g. Juan dela Cruz" className="input-base"/>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Department <span className="text-red-500">*</span></label>
+              <label className="form-label">Department <span className="text-red-500">*</span></label>
               <input type="text" required value={dept} onChange={e => setDept(e.target.value)}
                 placeholder="e.g. IT Department" className="input-base"/>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Contact Number <span className="text-red-500">*</span></label>
+              <label className="form-label">Contact Number <span className="text-red-500">*</span></label>
               <input type="text" required value={contact} onChange={e => setContact(e.target.value)}
                 placeholder="e.g. 09171234567" className="input-base"/>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Borrow Date <span className="text-red-500">*</span></label>
-                <input type="date" required value={borrowDate} onChange={e => setBorrowDate(e.target.value)} aria-label="Borrow Date" className="input-base"/>
+                <label className="form-label">Borrow Date <span className="text-red-500">*</span></label>
+                <input type="date" required value={borrowDate}
+                  onChange={e => setBorrowDate(e.target.value)}
+                  aria-label="Borrow Date" className="input-base"/>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="form-label">
                   Return Date <span className="text-xs text-gray-400 font-normal">(optional)</span>
                 </label>
-                <input type="date" value={returnDate} onChange={e => setReturnDate(e.target.value)} aria-label="Return Date" className="input-base"/>
-                {!returnDate && <p className="text-xs text-yellow-600 mt-1">⚠️ No date — will show yellow flag on borrowed list</p>}
-                {returnDate && <p className="text-xs text-gray-400 mt-1">Pre-filled from settings ({settings.defaultReturnDays}d)</p>}
+                <input type="date" value={returnDate}
+                  onChange={e => setReturnDate(e.target.value)}
+                  aria-label="Return Date" className="input-base"/>
+                {!returnDate && (
+                  <p className="form-hint-warning">⚠️ No date — will show yellow flag on borrowed list</p>
+                )}
+                {returnDate && (
+                  <p className="form-hint">Pre-filled from settings ({settings.defaultReturnDays}d)</p>
+                )}
               </div>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Notes <span className="text-xs text-gray-400 font-normal">(optional)</span></label>
+              <label className="form-label">
+                Notes <span className="text-xs text-gray-400 font-normal">(optional)</span>
+              </label>
               <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={2}
-                placeholder="Any notes about this borrow..." className="input-base resize-none"/>
+                placeholder="Any notes about this borrow..." className="textarea-base"/>
             </div>
             <button type="submit" disabled={submitting || selected.length === 0} className="btn-primary w-full py-3">
               {submitting
