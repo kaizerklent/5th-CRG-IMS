@@ -70,7 +70,7 @@ function SectionCard({ title, icon, children, defaultOpen = true }: {
   );
 }
 
-// ─── SubCategoryPanel — own local state so inputs don't bleed between categories ──
+// ─── SubCategoryPanel ─────────────────────────────────────────────────────────
 
 interface SubCategoryPanelProps {
   cat: CustomCategory;
@@ -90,10 +90,9 @@ function SubCategoryPanel({
   editingSubKey, editingSubVal, savingSubEdit,
   onStartEdit, onSaveEdit, onCancelEdit, onEditValChange, onConfirmDelete,
 }: SubCategoryPanelProps) {
-  // ── Local state — isolated per panel instance ────────────────────────────
-  const [newSub, setNewSub]       = useState('');
-  const [adding, setAdding]       = useState(false);
-  const [addErr, setAddErr]       = useState<string | null>(null);
+  const [newSub, setNewSub]         = useState('');
+  const [adding, setAdding]         = useState(false);
+  const [addErr, setAddErr]         = useState<string | null>(null);
   const [addSuccess, setAddSuccess] = useState(false);
 
   const subs = cat.subCategories ?? [];
@@ -178,17 +177,14 @@ function SubCategoryPanel({
         </div>
       )}
 
-      {/* Add sub-category — local input, fully isolated */}
       <div className="flex gap-2 pt-1">
         <input
-          type="text"
-          value={newSub}
+          type="text" value={newSub}
           onChange={e => { setNewSub(e.target.value); setAddErr(null); }}
           onKeyDown={e => e.key === 'Enter' && handleAdd()}
           placeholder={`Add sub-category under "${cat.name}"...`}
           className="input-base flex-1 text-xs py-1.5"
-          disabled={adding}
-          maxLength={40}
+          disabled={adding} maxLength={40}
         />
         <button type="button" onClick={handleAdd}
           disabled={adding || !newSub.trim()}
@@ -341,7 +337,6 @@ function InventoryCategoriesSection() {
   return (
     <div className="space-y-4 pt-4">
 
-      {/* Delete Category Modal */}
       {confirmCat && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-[60] p-4" role="dialog" aria-modal="true">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 text-center">
@@ -361,7 +356,6 @@ function InventoryCategoriesSection() {
         </div>
       )}
 
-      {/* Delete Sub-category Modal */}
       {confirmSub && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-[60] p-4" role="dialog" aria-modal="true">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 text-center">
@@ -381,7 +375,6 @@ function InventoryCategoriesSection() {
         </div>
       )}
 
-      {/* Add Category form */}
       <div className="border border-gray-200 rounded-xl p-4 space-y-3">
         <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Add Category</p>
         <div className="flex gap-2">
@@ -415,7 +408,6 @@ function InventoryCategoriesSection() {
       {deleteErr  && <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">{deleteErr}</div>}
       {catEditErr && <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">{catEditErr}</div>}
 
-      {/* Category list */}
       <div>
         <div className="flex items-center justify-between mb-2">
           <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Current Categories</p>
@@ -443,7 +435,6 @@ function InventoryCategoriesSection() {
 
                 return (
                   <div key={cat.id}>
-                    {/* Category row */}
                     <div className={`flex items-center gap-2 px-4 py-3 transition-colors ${isOther ? 'bg-gray-50/60' : 'hover:bg-gray-50'}`}>
                       <span className="text-xs text-gray-300 font-mono w-5 flex-shrink-0 text-right select-none">{index + 1}</span>
 
@@ -464,13 +455,9 @@ function InventoryCategoriesSection() {
                         {count} {count === 1 ? 'item' : 'items'}
                       </span>
 
-                      {/* Sub-category expand toggle */}
                       {!isOther && (
                         <button type="button"
-                          onClick={() => {
-                            setExpandedCatId(isExpanded ? null : cat.id);
-                            setEditingSubKey(null);
-                          }}
+                          onClick={() => { setExpandedCatId(isExpanded ? null : cat.id); setEditingSubKey(null); }}
                           title={isExpanded ? 'Collapse' : 'Manage sub-categories'}
                           className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 transition ${isExpanded ? 'bg-purple-100 text-purple-700' : 'bg-gray-100 text-gray-500 hover:bg-purple-100 hover:text-purple-700'}`}>
                           <svg className={`w-3.5 h-3.5 transition-transform ${isExpanded ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -512,18 +499,12 @@ function InventoryCategoriesSection() {
                       )}
                     </div>
 
-                    {/* Sub-categories panel */}
                     {isExpanded && !isOther && (
                       <SubCategoryPanel
-                        cat={cat}
-                        adminName={adminName}
-                        editingSubKey={editingSubKey}
-                        editingSubVal={editingSubVal}
-                        savingSubEdit={savingSubEdit}
-                        onStartEdit={startEditSub}
-                        onSaveEdit={saveEditSub}
-                        onCancelEdit={() => setEditingSubKey(null)}
-                        onEditValChange={setEditingSubVal}
+                        cat={cat} adminName={adminName}
+                        editingSubKey={editingSubKey} editingSubVal={editingSubVal} savingSubEdit={savingSubEdit}
+                        onStartEdit={startEditSub} onSaveEdit={saveEditSub}
+                        onCancelEdit={() => setEditingSubKey(null)} onEditValChange={setEditingSubVal}
                         onConfirmDelete={(c, s) => setConfirmSub({ cat: c, sub: s })}
                       />
                     )}
@@ -692,6 +673,7 @@ function AuditLogSection() {
   function exportAuditLog() {
     setExporting(true);
     try {
+      const today = new Date().toISOString().split('T')[0];
       const headers = ['Action', 'Item Name', 'Details', 'Performed By', 'Date & Time'];
       const rows = filtered.map(log => [actionLabel(log.action), log.itemName || '—', log.details || '—', log.adminName || '—', fmtTs(log.timestamp)]);
       const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
@@ -703,8 +685,8 @@ function AuditLogSection() {
       }
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Audit Log');
-      const today = new Date().toISOString().split('T')[0];
-      XLSX.writeFile(wb, `audit-log${filter !== 'all' ? `-${filter}` : ''}-${today}.xlsx`);
+      // ── Updated filename ──
+      XLSX.writeFile(wb, `5th-CRG-Audit-Log${filter !== 'all' ? `-${filter}` : ''}-${today}.xlsx`);
     } finally { setExporting(false); }
   }
 
@@ -793,11 +775,14 @@ function DataExportSection() {
     XLSX.writeFile(wb, filename);
   }
 
+  const today = new Date().toISOString().split('T')[0];
+
   async function exportInv() {
     setExporting('inventory');
     try {
       downloadXLSX(
-        `inventory-export-${new Date().toISOString().split('T')[0]}.xlsx`,
+        // ── Updated filename ──
+        `5th-CRG-Inventory-${today}.xlsx`,
         inventory.map(i => [
           i.name, i.category, i.subCategory || '',
           i.isUnique ? 'Unique' : i.isConsumable ? 'Consumable' : 'Bulk',
@@ -819,8 +804,14 @@ function DataExportSection() {
     try {
       const data = statusFilter ? borrows.filter(b => b.status === statusFilter) : borrows;
       const fmtTs = (ts: any) => { if (!ts) return ''; const d = ts?.toDate ? ts.toDate() : new Date(ts); return d.toISOString().split('T')[0]; };
+      // ── Updated filenames ──
+      const labelMap: Record<string, string> = {
+        approved: 'Active-Borrows',
+        returned: 'Returned-Borrows',
+        all:      'All-Borrows',
+      };
       downloadXLSX(
-        `borrows-${key}-${new Date().toISOString().split('T')[0]}.xlsx`,
+        `5th-CRG-${labelMap[key]}-${today}.xlsx`,
         data.map(r => [
           r.borrowerName, r.borrowerDepartment, r.borrowerContact,
           r.items.map(i => i.itemName).join(' | '),
