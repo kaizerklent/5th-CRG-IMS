@@ -322,6 +322,7 @@ function ReturnModal({ req, inventoryItems, onClose, onConfirm }: {
   onConfirm: (
     cond: 'Good' | 'Fair' | 'Damaged',
     notes: string,
+    returnedBy: string,
     photoUrls: string[],
     verification: ReturnVerification
   ) => Promise<void>;
@@ -335,9 +336,10 @@ function ReturnModal({ req, inventoryItems, onClose, onConfirm }: {
   const [checklist, setChecklist] = useState({ name: false, invNo: false, inspected: false });
   const [verifyPhotoUrls, setVerifyPhotoUrls] = useState<string[]>([]);
 
-  // ── Step 2 state ─────────────────────────────────────────────────────────
+// ── Step 2 state ─────────────────────────────────────────────────────────
   const [cond, setCond]           = useState<'Good' | 'Fair' | 'Damaged'>('Good');
   const [notes, setNotes]         = useState('');
+  const [returnedBy, setReturnedBy] = useState('');
   const [photoUrls, setPhotoUrls] = useState<string[]>([]);
   const [busy, setBusy]           = useState(false);
   const [err, setErr]             = useState<string | null>(null);
@@ -396,7 +398,7 @@ function ReturnModal({ req, inventoryItems, onClose, onConfirm }: {
           ? (checklist.name && checklist.invNo && checklist.inspected)
           : false,
       };
-      await onConfirm(cond, notes, photoUrls, verification);
+      await onConfirm(cond, notes, returnedBy, photoUrls, verification);
     } catch {
       setErr('Failed. Please try again.');
       setBusy(false);
@@ -662,6 +664,23 @@ function ReturnModal({ req, inventoryItems, onClose, onConfirm }: {
                 </div>
               )}
 
+              {/* Returned By */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Returned By <span className="text-xs text-gray-400">(optional)</span>
+                </label>
+                <input
+                  type="text"
+                  value={returnedBy}
+                  onChange={e => setReturnedBy(e.target.value)}
+                  placeholder="Name of person returning the item..."
+                  className="input-base"
+                />
+                <p className="text-xs text-gray-400 mt-1">
+                  Leave blank if the same as the borrower ({req.borrowerName}).
+                </p>
+              </div>
+
               {/* Notes */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -849,8 +868,8 @@ export default function BorrowedTab({ requests, loading }: BorrowedTabProps) {
           req={returning}
           inventoryItems={inventoryItems}
           onClose={() => setReturning(null)}
-          onConfirm={async (cond, notes, photoUrls, verification) => {
-            await markReturned(returning, cond, notes, photoUrls, verification);
+          onConfirm={async (cond, notes, returnedBy, photoUrls, verification) => {
+            await markReturned(returning, cond, notes, returnedBy, photoUrls, verification);
             setReturning(null);
           }}
         />

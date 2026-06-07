@@ -433,7 +433,7 @@ function BorrowerDrawer({
           req={quickReturnReq}
           onClose={() => setQuickReturnReq(null)}
           onConfirm={async () => {
-            await markReturned(quickReturnReq, 'Good', '', [], {
+            await markReturned(quickReturnReq, 'Good', '', '', [], {
               verificationPhotoUrls: [],
               verifiedSerialNumbers: [],
               verificationChecklist: false,

@@ -430,6 +430,7 @@ export async function markReturned(
   request: BorrowRequest,
   returnCondition: 'Good' | 'Fair' | 'Damaged',
   returnNotes: string,
+  returnedBy: string,
   damagePhotoUrls: string[],
   verification: ReturnVerification = {
     verificationPhotoUrls: [],
@@ -444,6 +445,7 @@ export async function markReturned(
     returnedAt:      serverTimestamp(),
     returnCondition,
     returnNotes:     returnNotes || null,
+    returnedBy:      returnedBy.trim() || null,
     damagePhotoUrl:  damagePhotoUrls[0] ?? null,
     damagePhotoUrls: damagePhotoUrls.length > 0 ? damagePhotoUrls : null,
     verificationPhotoUrls: verification.verificationPhotoUrls.length > 0

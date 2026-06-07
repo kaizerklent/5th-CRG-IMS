@@ -264,6 +264,186 @@ function DamagePhotosCell({ req }: { req: BorrowRequest }) {
   );
 }
 
+function ReturnDetailModal({ req, onClose }: { req: BorrowRequest; onClose: () => void }) {
+  const photos = resolvePhotos(req);
+  const [photoIdx, setPhotoIdx] = useState(0);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+
+  const hasSerial    = Array.isArray(req.verifiedSerialNumbers) && req.verifiedSerialNumbers.length > 0;
+  const hasChecklist = req.verificationChecklist === true;
+  const hasVerifyPhotos = Array.isArray(req.verificationPhotoUrls) && req.verificationPhotoUrls.length > 0;
+
+  const returnedBy = (req as any).returnedBy as string | null;
+
+  function Field({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+    return (
+      <div className="bg-gray-50 rounded-lg px-3 py-2.5">
+        <p className="text-xs text-gray-500 mb-0.5">{label}</p>
+        <p className={`text-sm font-medium text-gray-800 break-all ${mono ? 'font-mono text-xs' : ''}`}>
+          {value || '—'}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4" role="dialog" aria-modal="true">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col">
+
+        {/* Header */}
+        <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between flex-shrink-0">
+          <div>
+            <h3 className="text-lg font-semibold text-gray-800">Return Details</h3>
+            <p className="text-xs text-gray-400 mt-0.5">{req.items.map(i => i.itemName).join(', ')}</p>
+          </div>
+          <button onClick={onClose} className="p-1.5 hover:bg-gray-100 rounded-lg transition">
+            <svg className="w-5 h-5 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="overflow-y-auto flex-1 px-6 py-5 space-y-5">
+
+          {/* Borrower info */}
+          <div>
+            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Borrower</p>
+            <div className="grid grid-cols-2 gap-2">
+              <Field label="Borrower Name"  value={req.borrowerName}/>
+              <Field label="Department"     value={req.borrowerDepartment}/>
+              <Field label="Contact"        value={req.borrowerContact}/>
+              <Field label="Returned By"    value={returnedBy || `Same as borrower (${req.borrowerName})`}/>
+            </div>
+          </div>
+
+          {/* Items */}
+          <div>
+            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
+              Items ({req.items.length})
+            </p>
+            <div className="space-y-2">
+              {req.items.map((item, i) => (
+                <div key={i} className="bg-gray-50 rounded-lg px-3 py-2.5 flex items-start gap-3">
+                  <div className="w-7 h-7 rounded-lg bg-purple-100 flex items-center justify-center flex-shrink-0 mt-0.5">
+                    <svg className="w-3.5 h-3.5 text-purple-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
+                    </svg>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-gray-800">{item.itemName}</p>
+                    <p className="text-xs text-gray-400 mt-0.5">
+                      {item.inventoryNumber ? `Inv: ${item.inventoryNumber}` : 'No inv. no.'}
+                      {item.serialNumber ? ` · SN: ${item.serialNumber}` : ''}
+                      {item.quantity > 1 ? ` · Qty: ${item.quantity}` : ''}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Dates */}
+          <div>
+            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Dates</p>
+            <div className="grid grid-cols-2 gap-2">
+              <Field label="Borrow Date"  value={req.borrowDate}/>
+              <Field label="Due Date"     value={req.returnDate || 'Not set'}/>
+              <Field label="Returned At"  value={fmtDate(req.returnedAt)}/>
+              <Field label="Condition"    value={req.returnCondition || '—'}/>
+            </div>
+          </div>
+
+          {/* Verification */}
+          <div>
+            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Verification</p>
+            <div className={`rounded-xl border px-4 py-3 flex items-start gap-3
+              ${hasSerial ? 'bg-green-50 border-green-200'
+                : hasChecklist ? 'bg-blue-50 border-blue-200'
+                : 'bg-gray-50 border-gray-200'}`}>
+              <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0
+                ${hasSerial ? 'bg-green-100' : hasChecklist ? 'bg-blue-100' : 'bg-gray-100'}`}>
+                <svg className={`w-4 h-4 ${hasSerial ? 'text-green-600' : hasChecklist ? 'text-blue-600' : 'text-gray-400'}`}
+                  fill="currentColor" viewBox="0 0 20 20">
+                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd"/>
+                </svg>
+              </div>
+              <div>
+                <p className={`text-sm font-semibold
+                  ${hasSerial ? 'text-green-800' : hasChecklist ? 'text-blue-800' : 'text-gray-600'}`}>
+                  {hasSerial ? 'Serial Number Verified' : hasChecklist ? 'Checklist Verified' : 'Quick Return (no verification)'}
+                </p>
+                {hasSerial && req.verifiedSerialNumbers!.length > 0 && (
+                  <p className="text-xs text-green-600 mt-0.5 font-mono">
+                    {req.verifiedSerialNumbers!.join(', ')}
+                  </p>
+                )}
+                {hasVerifyPhotos && (
+                  <p className="text-xs text-gray-500 mt-1">
+                    {req.verificationPhotoUrls!.length} verification photo{req.verificationPhotoUrls!.length !== 1 ? 's' : ''} attached
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Return notes */}
+          {req.returnNotes && (
+            <div>
+              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Return Notes</p>
+              <div className="bg-gray-50 rounded-lg px-3 py-2.5">
+                <p className="text-sm text-gray-800">{req.returnNotes}</p>
+              </div>
+            </div>
+          )}
+
+          {/* Damage photos */}
+          {photos.length > 0 && (
+            <div>
+              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
+                Damage Photos ({photos.length})
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {photos.map((url, i) => (
+                  <div key={i} className="relative group aspect-square rounded-xl overflow-hidden bg-gray-100 ring-2 ring-red-200">
+                    <img src={url} alt={`Damage ${i + 1}`} className="w-full h-full object-cover cursor-pointer"
+                      onClick={() => { setPhotoIdx(i); setLightboxOpen(true); }}/>
+                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition flex items-center justify-center opacity-0 group-hover:opacity-100">
+                      <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                      </svg>
+                    </div>
+                    <div className="absolute bottom-1 left-1 bg-black/50 text-white text-xs px-1.5 py-0.5 rounded-md pointer-events-none">
+                      #{i + 1}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="px-6 py-4 border-t border-gray-100 flex-shrink-0">
+          <button onClick={onClose} className="btn-secondary w-full">Close</button>
+        </div>
+      </div>
+
+      {/* Lightbox */}
+      {lightboxOpen && photos.length > 0 && (
+        <DamageLightbox
+          urls={photos}
+          startIndex={photoIdx}
+          itemNames={req.items.map(i => i.itemName).join(', ')}
+          onClose={() => setLightboxOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+
 // ─── Main ReturnedTab ─────────────────────────────────────────────────────────
 
 interface ReturnedTabProps {
@@ -280,6 +460,7 @@ export default function ReturnedTab({ requests, loading }: ReturnedTabProps) {
   const [verifyFilter, setVerifyFilter] = useState<'All' | 'serial' | 'checklist' | 'quick'>('All'); // ← NEW
   const [page, setPage]         = useState(1);
   const [expandedNotes, setExpandedNotes] = useState<Set<string>>(new Set());
+  const [detailReq, setDetailReq] = useState<BorrowRequest | null>(null);
 
   const months = ['All', ...Array.from(new Set(
     requests.filter(r => r.returnedAt).map(r => monthLabel(r.returnedAt))
@@ -319,6 +500,7 @@ export default function ReturnedTab({ requests, loading }: ReturnedTabProps) {
       const verifyType   = hasSerial ? 'Serial Verified' : hasChecklist ? 'Checklist Verified' : 'Quick Return';
       return [
         r.id, r.borrowerName, r.borrowerDepartment, r.borrowerContact,
+        (r as any).returnedBy || r.borrowerName,
         r.items.map(i => i.itemName).join('|'),
         r.items.map(i => i.inventoryNumber).join('|'),
         r.items.map(i => i.serialNumber).join('|'),
@@ -334,7 +516,7 @@ export default function ReturnedTab({ requests, loading }: ReturnedTabProps) {
 
   function downloadXLSX(rows: any[][], filename: string) {
     const headers = [
-      'Ref ID', 'Borrower', 'Department', 'Contact', 'Items',
+      'Ref ID', 'Borrower', 'Department', 'Contact', 'Returned By', 'Items',
       'Inventory No.', 'Serial No.', 'Borrow Date', 'Due Date',
       'Returned At', 'Condition', 'Notes', 'Photo Count',
       'Verification Type',
@@ -465,7 +647,7 @@ export default function ReturnedTab({ requests, loading }: ReturnedTabProps) {
             <thead>
               <tr className="border-b border-gray-100 bg-gray-50">
                 {['Items', 'Borrower', 'Department', 'Contact', 'Due Date',
-                  'Returned At', 'Condition', 'Verified', 'Notes', 'Damage Photos'].map(h => ( // ← 'Verified' is new
+                  'Returned At', 'Condition', 'Verified', 'Returned By', 'Notes', 'Details', 'Damage Photos'].map(h => (
                   <th key={h} className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wide px-5 py-3">{h}</th>
                 ))}
               </tr>
@@ -500,6 +682,22 @@ export default function ReturnedTab({ requests, loading }: ReturnedTabProps) {
                     <td className="px-5 py-4">
                       <VerifiedBadge req={req}/>
                     </td>
+                    <td className="px-5 py-4">
+                      {(req as any).returnedBy ? (
+                        <div className="flex items-center gap-1.5">
+                          <div className="w-6 h-6 rounded-full bg-purple-100 flex items-center justify-center flex-shrink-0">
+                            <span className="text-xs font-semibold text-purple-700">
+                              {((req as any).returnedBy as string).charAt(0).toUpperCase()}
+                            </span>
+                          </div>
+                          <span className="text-sm text-gray-700 whitespace-nowrap">
+                            {(req as any).returnedBy}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-gray-400">Same as borrower</span>
+                      )}
+                    </td>
                     <td className="px-5 py-4 text-gray-600 max-w-[180px]">
                       {req.returnNotes ? (
                         <div>
@@ -512,6 +710,18 @@ export default function ReturnedTab({ requests, loading }: ReturnedTabProps) {
                           )}
                         </div>
                       ) : <span className="text-gray-400">—</span>}
+                    </td>
+                    <td className="px-5 py-4">
+                      <button
+                        onClick={() => setDetailReq(req)}
+                        className="px-3 py-1.5 bg-purple-50 hover:bg-purple-100 text-purple-700 text-xs font-semibold rounded-lg border border-purple-200 transition whitespace-nowrap flex items-center gap-1.5"
+                      >
+                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                        </svg>
+                        View
+                      </button>
                     </td>
                     <td className="px-5 py-4">
                       <DamagePhotosCell req={req}/>
@@ -540,6 +750,9 @@ export default function ReturnedTab({ requests, loading }: ReturnedTabProps) {
           </div>
         )}
       </div>
+      {detailReq && (
+        <ReturnDetailModal req={detailReq} onClose={() => setDetailReq(null)}/>
+      )}
     </div>
   );
 }

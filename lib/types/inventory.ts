@@ -53,6 +53,7 @@ export interface BorrowRequest {
   returnedAt: Timestamp | null;
   returnCondition: 'Good' | 'Fair' | 'Damaged' | null;
   returnNotes: string | null;
+  returnedBy: string | null;
   damagePhotoUrl: string | null;
   damagePhotoUrls?: string[];
   verifiedSerialNumbers?: string[];
