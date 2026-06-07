@@ -44,7 +44,7 @@ export function exportInventory(items: InventoryItem[]) {
     { wch: 20 }, { wch: 14 }, { wch: 14 }, { wch: 14 },
     { wch: 20 }, { wch: 30 }, { wch: 12 },
   ]);
-  download(wb, `inventory-${today()}.xlsx`);
+  download(wb, `5th-CRG-Inventory-${today()}.xlsx`);
 }
 
 // ─── Borrow Requests ──────────────────────────────────────────────────────────
@@ -77,7 +77,7 @@ export function exportBorrows(requests: BorrowRequest[]) {
     { wch: 8  }, { wch: 14 }, { wch: 14 }, { wch: 10 },
     { wch: 14 }, { wch: 30 }, { wch: 24 },
   ]);
-  download(wb, `borrow-requests-${today()}.xlsx`);
+  download(wb, `5th-CRG-Borrow-Requests-${today()}.xlsx`);
 }
 
 // ─── Vehicles ─────────────────────────────────────────────────────────────────
@@ -96,7 +96,7 @@ export function exportVehicles(vehicles: Vehicle[]) {
   sheet(wb, 'Vehicles', rows, [
     { wch: 24 }, { wch: 14 }, { wch: 14 }, { wch: 8 }, { wch: 30 },
   ]);
-  download(wb, `vehicles-${today()}.xlsx`);
+  download(wb, `5th-CRG-Vehicles-${today()}.xlsx`);
 }
 
 // ─── Vehicle Expenses ─────────────────────────────────────────────────────────
@@ -118,7 +118,7 @@ export function exportVehicleExpenses(expenses: VehicleExpense[]) {
     { wch: 14 }, { wch: 24 }, { wch: 18 }, { wch: 14 },
     { wch: 24 }, { wch: 12 }, { wch: 30 }, { wch: 12 },
   ]);
-  download(wb, `vehicle-expenses-${today()}.xlsx`);
+  download(wb, `5th-CRG-Vehicle-Expenses-${today()}.xlsx`);
 }
 
 // ─── Vendor Returns ───────────────────────────────────────────────────────────
@@ -146,7 +146,7 @@ export function exportVendorReturns(returns: VendorReturn[]) {
     { wch: 14 }, { wch: 28 }, { wch: 20 }, { wch: 35 },
     { wch: 14 }, { wch: 40 }, { wch: 30 }, { wch: 12 }, { wch: 20 },
   ]);
-  download(wb, `turn-ins-${today()}.xlsx`);
+  download(wb, `5th-CRG-Turn-Ins-${today()}.xlsx`);
 }
 
 // ─── Admin History ────────────────────────────────────────────────────────────
@@ -166,5 +166,5 @@ export function exportHistory(logs: AdminHistory[]) {
   sheet(wb, 'Admin History', rows, [
     { wch: 12 }, { wch: 30 }, { wch: 50 }, { wch: 24 }, { wch: 22 },
   ]);
-  download(wb, `admin-history-${today()}.xlsx`);
+  download(wb, `5th-CRG-Admin-History-${today()}.xlsx`);
 }
