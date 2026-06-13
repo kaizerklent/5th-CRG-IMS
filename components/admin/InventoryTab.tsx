@@ -10,6 +10,9 @@ import MultiImageUploader from '@/components/admin/Multiimageuploader';
 import { useSystemSettings } from '@/lib/hooks/useSystemSettings';
 import { resolveImages, resolvePrimaryImage } from '@/lib/utils/Images';
 import { exportInventory } from '@/lib/utils/exportXLSX';
+// ── Shared components (replaces local Lightbox, PropertySticker, printSticker) ──
+import ImageLightbox from './ImageLightbox';
+import PropertySticker, { printPropertySticker } from './PropertySticker';
 
 type FormData = Omit<InventoryItem,'id'|'createdAt'|'borrowedBy'|'borrowRequestId'>;
 
@@ -137,126 +140,6 @@ function ImageGallery({ urls, onOpenLightbox }: { urls: string[]; onOpenLightbox
   );
 }
 
-// ── Lightbox ───────────────────────────────────────────────────────────────────
-
-function Lightbox({ urls, startIndex, onClose }: { urls: string[]; startIndex: number; onClose: () => void }) {
-  const [idx, setIdx] = useState(startIndex);
-  const prev = () => setIdx(i => (i - 1 + urls.length) % urls.length);
-  const next = () => setIdx(i => (i + 1) % urls.length);
-  return (
-    <div className="fixed inset-0 bg-black/85 flex items-center justify-center z-[60] p-4 cursor-zoom-out" onClick={onClose}>
-      <div className="relative max-w-3xl w-full flex flex-col" onClick={e => e.stopPropagation()}>
-        <div className="bg-gray-900 text-white px-4 py-3 rounded-t-xl flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold">Photo {idx + 1} of {urls.length}</span>
-            {idx === 0 && <span className="text-xs bg-purple-700 text-white px-2 py-0.5 rounded-full">Primary</span>}
-          </div>
-          <button onClick={onClose} className="w-7 h-7 bg-gray-700 hover:bg-gray-600 rounded-lg flex items-center justify-center transition">
-            <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/></svg>
-          </button>
-        </div>
-        <div className="relative bg-gray-900 rounded-b-xl overflow-hidden">
-          <img src={urls[idx]} alt={`Item photo ${idx + 1}`} className="w-full max-h-[75vh] object-contain"/>
-          {urls.length > 1 && (
-            <>
-              <button onClick={prev} className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 bg-black/50 hover:bg-black/75 rounded-full flex items-center justify-center transition">
-                <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7"/></svg>
-              </button>
-              <button onClick={next} className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 bg-black/50 hover:bg-black/75 rounded-full flex items-center justify-center transition">
-                <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7"/></svg>
-              </button>
-            </>
-          )}
-        </div>
-        {urls.length > 1 && (
-          <div className="flex items-center gap-1.5 justify-center mt-3">
-            {urls.map((_, i) => (
-              <button key={i} onClick={() => setIdx(i)}
-                className={`rounded-full transition-all duration-200 ${i === idx ? 'w-4 h-2.5 bg-white' : 'w-2.5 h-2.5 bg-white/40 hover:bg-white/70'}`}/>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-// ── Property Sticker ──────────────────────────────────────────────────────────
-
-function PropertySticker({ form }: { form: FormData }) {
-  return (
-    <div style={{
-      width: '100%', maxWidth: 320, background: '#1e56b0', borderRadius: 10,
-      padding: '14px 16px 12px', fontFamily: 'Arial, sans-serif',
-      position: 'relative', overflow: 'hidden', border: '2px solid #174496', margin: '0 auto',
-    }}>
-      <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', opacity: 0.05, backgroundImage: 'repeating-linear-gradient(45deg, white 0px, white 1px, transparent 1px, transparent 10px)' }}/>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, gap: 8 }}>
-        <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'rgba(255,255,255,0.18)', border: '1.5px solid rgba(255,255,255,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="1.5">
-            <circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 3" strokeLinecap="round" strokeLinejoin="round"/>
-            <path d="M3.6 9h16.8M3.6 15h16.8" strokeLinecap="round" opacity="0.5"/>
-          </svg>
-        </div>
-        <div style={{ textAlign: 'center', flex: 1 }}>
-          <p style={{ color: 'rgba(255,255,255,0.8)', fontSize: 8, letterSpacing: '1.4px', textTransform: 'uppercase', margin: '0 0 2px' }}>5th Civil Relations Group</p>
-          <p style={{ color: 'white', fontSize: 19, fontWeight: 900, letterSpacing: '3px', textTransform: 'uppercase', margin: 0, lineHeight: 1 }}>PROPERTY</p>
-        </div>
-        <div style={{ width: 36 }}/>
-      </div>
-      <div style={{ height: 1, background: 'rgba(255,255,255,0.3)', marginBottom: 10 }}/>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {[
-          { label: 'Office:', value: form.officeOwner },
-          { label: 'Inventory Nr.:', value: form.inventoryNumber },
-          { label: 'Date Acquired:', value: formatDate(form.dateAcquired) },
-          { label: 'Inventory Date:', value: formatDate(form.inventoryDate) },
-        ].map(({ label, value }) => (
-          <div key={label} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <span style={{ color: 'rgba(255,255,255,0.78)', fontSize: 9.5, textTransform: 'uppercase', letterSpacing: '0.7px', width: 108, flexShrink: 0 }}>{label}</span>
-            <div style={{ flex: 1, background: 'white', borderRadius: 3, padding: '3px 8px', minHeight: 22 }}>
-              <span style={{ color: value ? '#1a3870' : '#aab4c8', fontSize: 11, fontWeight: 600, fontFamily: label === 'Inventory Nr.:' ? 'monospace' : 'Arial, sans-serif' }}>{value || '—'}</span>
-            </div>
-          </div>
-        ))}
-      </div>
-      <div style={{ marginTop: 10, borderTop: '1px solid rgba(255,255,255,0.2)', paddingTop: 7 }}>
-        <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: 7.5, textAlign: 'center', textTransform: 'uppercase', letterSpacing: '0.9px', margin: 0 }}>Tampering of this sticker is punishable by law</p>
-      </div>
-    </div>
-  );
-}
-
-function printSticker(form: FormData) {
-  const html = `<!DOCTYPE html><html><head><title>Property Sticker</title>
-<style>
-  @page { size: 9cm 6cm; margin: 0; } * { box-sizing: border-box; }
-  body { margin: 0; padding: 6px; background: white; }
-  .sticker { width: 100%; height: 100%; background: #1e56b0; border-radius: 7px; padding: 10px 12px; font-family: Arial, sans-serif; color: white; position: relative; overflow: hidden; }
-  .header { display: flex; align-items: center; justify-content: center; margin-bottom: 8px; }
-  .title-sub { font-size: 7px; letter-spacing: 1.2px; text-transform: uppercase; opacity: 0.8; margin: 0 0 2px; text-align: center; }
-  .title-main { font-size: 16px; font-weight: 900; letter-spacing: 3px; text-transform: uppercase; margin: 0; text-align: center; }
-  .divider { height: 0.5px; background: rgba(255,255,255,0.3); margin-bottom: 8px; }
-  .row { display: flex; gap: 6px; align-items: center; margin-bottom: 5px; }
-  .row-label { font-size: 8px; text-transform: uppercase; letter-spacing: 0.6px; opacity: 0.75; width: 88px; flex-shrink: 0; }
-  .row-value { flex: 1; background: white; border-radius: 2px; padding: 2px 6px; color: #1a3870; font-size: 9.5px; font-weight: 700; min-height: 18px; }
-  .footer { margin-top: 8px; border-top: 0.5px solid rgba(255,255,255,0.2); padding-top: 5px; font-size: 6.5px; text-align: center; text-transform: uppercase; letter-spacing: 0.8px; opacity: 0.5; }
-</style></head><body>
-  <div class="sticker">
-    <div class="header"><div><p class="title-sub">5th Civil Relations Group</p><p class="title-main">PROPERTY</p></div></div>
-    <div class="divider"></div>
-    <div class="row"><span class="row-label">Office:</span><span class="row-value">${form.officeOwner || ''}</span></div>
-    <div class="row"><span class="row-label">Inventory Nr.:</span><span class="row-value" style="font-family:monospace">${form.inventoryNumber || ''}</span></div>
-    <div class="row"><span class="row-label">Date Acquired:</span><span class="row-value">${formatDate(form.dateAcquired)}</span></div>
-    <div class="row"><span class="row-label">Inventory Date:</span><span class="row-value">${formatDate(form.inventoryDate)}</span></div>
-    <div class="footer">Tampering of this sticker is punishable by law</div>
-  </div>
-  <script>window.onload = () => { window.print(); window.close(); }<\/script>
-</body></html>`;
-  const win = window.open('', '_blank', 'width=400,height=300');
-  if (win) { win.document.write(html); win.document.close(); }
-}
-
 // ─── Main component ────────────────────────────────────────────────────────────
 
 export default function InventoryTab({ items, loading, categories }: InventoryTabProps) {
@@ -287,12 +170,10 @@ export default function InventoryTab({ items, loading, categories }: InventoryTa
 
   const catNames = categories.map(c => c.name);
 
-  // Sub-categories for selected filter category
   const filterSubCats = catFilter !== 'All'
     ? (categories.find(c => c.name === catFilter)?.subCategories ?? [])
     : [];
 
-  // Sub-categories for the form's selected category
   const formSubCats = form.category
     ? (categories.find(c => c.name === form.category)?.subCategories ?? [])
     : [];
@@ -336,7 +217,6 @@ export default function InventoryTab({ items, loading, categories }: InventoryTa
   function upd(key: keyof FormData, val: any) {
     setForm(prev => {
       const f = { ...prev, [key]: val };
-      // Reset sub-category when category changes
       if (key === 'category') f.subCategory = '';
       if (key === 'isUnique' && val) { f.quantity = 1; f.isConsumable = false; }
       if (key === 'isConsumable' && val) { f.isUnique = false; f.serialNumber = ''; setSerialError(null); }
@@ -344,7 +224,6 @@ export default function InventoryTab({ items, loading, categories }: InventoryTa
       if (key === 'quantity' && val > 0 && (prev.quantity === 0)) f.status = 'Available';
       return f;
     });
-    // Clear serial error when serial changes
     if (key === 'serialNumber') setSerialError(null);
   }
 
@@ -364,7 +243,6 @@ export default function InventoryTab({ items, loading, categories }: InventoryTa
   async function handleSave() {
     if (!form.name.trim() || !form.category) return;
 
-    // ── Serial duplicate check ──────────────────────────────────────────────
     if (form.serialNumber.trim()) {
       const excludeId = modal === 'edit' ? selItem?.id ?? null : null;
       if (isSerialDuplicate(form.serialNumber, excludeId, items)) {
@@ -392,26 +270,28 @@ export default function InventoryTab({ items, loading, categories }: InventoryTa
     finally { setDeleting(false); }
   }
 
+  // Helper to build sticker props from form state
+  const stickerPropsFromForm = {
+    officeOwner:     form.officeOwner,
+    inventoryNumber: form.inventoryNumber,
+    dateAcquired:    form.dateAcquired,
+    inventoryDate:   form.inventoryDate,
+  };
+
   return (
     <div className="w-full space-y-4">
 
       {/* ── Toolbar ── */}
       <div className="flex flex-wrap gap-3 items-center">
-        <input
-          type="text"
-          placeholder="Search by name, inventory no., serial no."
-          value={search}
-          onChange={e => { setSearch(e.target.value); setPage(1); }}
-          className="input-base flex-1 min-w-[200px]"
-        />
+        <input type="text" placeholder="Search by name, inventory no., serial no."
+          value={search} onChange={e => { setSearch(e.target.value); setPage(1); }}
+          className="input-base flex-1 min-w-[200px]"/>
         <select value={catFilter}
           onChange={e => { setCat(e.target.value); setSubCat('All'); setPage(1); }}
           className="input-base w-auto bg-white">
           <option value="All">All Categories</option>
           {catNames.map(c => <option key={c} value={c}>{c}</option>)}
         </select>
-
-        {/* Sub-category filter — only shown when a category is selected and has sub-cats */}
         {catFilter !== 'All' && filterSubCats.length > 0 && (
           <select value={subCatFilter}
             onChange={e => { setSubCat(e.target.value); setPage(1); }}
@@ -420,7 +300,6 @@ export default function InventoryTab({ items, loading, categories }: InventoryTa
             {filterSubCats.map(s => <option key={s} value={s}>{s}</option>)}
           </select>
         )}
-
         <select value={stFilter}
           onChange={e => { setSt(e.target.value); setPage(1); }}
           className="input-base w-auto bg-white">
@@ -571,7 +450,6 @@ export default function InventoryTab({ items, loading, categories }: InventoryTa
                   <input type="text" value={form.name} onChange={e => upd('name', e.target.value)} placeholder="e.g. Sony Camera A7" className="input-base"/>
                 </div>
 
-                {/* Category */}
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Category <span className="text-red-500">*</span></label>
                   <select value={form.category} onChange={e => upd('category', e.target.value)} className="input-base bg-white">
@@ -584,11 +462,9 @@ export default function InventoryTab({ items, loading, categories }: InventoryTa
                   {catNames.length === 0 && <p className="text-xs text-yellow-600 mt-1">No categories yet — add them in Profile → System Settings.</p>}
                 </div>
 
-                {/* Sub-category — only shown when parent category has sub-cats */}
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Sub-category
-                    <span className="text-xs text-gray-400 font-normal ml-1">(optional)</span>
+                    Sub-category <span className="text-xs text-gray-400 font-normal ml-1">(optional)</span>
                   </label>
                   {formSubCats.length > 0 ? (
                     <select value={form.subCategory} onChange={e => upd('subCategory', e.target.value)} className="input-base bg-white">
@@ -603,14 +479,13 @@ export default function InventoryTab({ items, loading, categories }: InventoryTa
                   )}
                 </div>
 
-                {/* Asset Type — 3 options */}
                 <div className="col-span-2">
                   <label className="block text-sm font-medium text-gray-700 mb-1">Asset Type <span className="text-red-500">*</span></label>
                   <div className="grid grid-cols-3 gap-2">
                     {[
-                      { label: 'Unique Asset',  desc: 'Single tracked item', val: 'unique' },
-                      { label: 'Bulk Item',     desc: 'Multiple qty, restored on return', val: 'bulk' },
-                      { label: 'Consumable',    desc: 'Used up — qty permanent', val: 'consumable' },
+                      { label: 'Unique Asset',  desc: 'Single tracked item',                  val: 'unique'     },
+                      { label: 'Bulk Item',     desc: 'Multiple qty, restored on return',     val: 'bulk'       },
+                      { label: 'Consumable',    desc: 'Used up — qty permanent',              val: 'consumable' },
                     ].map(({ label, desc, val }) => {
                       const active =
                         val === 'unique'     ? form.isUnique && !form.isConsumable :
@@ -671,7 +546,6 @@ export default function InventoryTab({ items, loading, categories }: InventoryTa
                   <input type="text" value={form.inventoryNumber} onChange={e => upd('inventoryNumber', e.target.value)} placeholder="e.g. INV-001" className="input-base"/>
                 </div>
 
-                {/* Serial Number — hidden for consumables */}
                 {!form.isConsumable && (
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Serial Number</label>
@@ -731,6 +605,7 @@ export default function InventoryTab({ items, loading, categories }: InventoryTa
                     placeholder="Admin notes about this item..." className="input-base resize-none"/>
                 </div>
 
+                {/* ── Property sticker preview (shared component) ── */}
                 <div className="col-span-2">
                   <div className="border border-gray-200 rounded-xl overflow-hidden">
                     <button type="button" onClick={() => setShowSticker(p => !p)}
@@ -747,8 +622,9 @@ export default function InventoryTab({ items, loading, categories }: InventoryTa
                     </button>
                     {showSticker && (
                       <div className="p-5 bg-white flex flex-col items-center gap-4">
-                        <PropertySticker form={form}/>
-                        <button type="button" onClick={() => printSticker(form)}
+                        {/* Shared PropertySticker component */}
+                        <PropertySticker {...stickerPropsFromForm}/>
+                        <button type="button" onClick={() => printPropertySticker(stickerPropsFromForm)}
                           className="flex items-center gap-2 px-4 py-2 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 text-sm font-medium hover:bg-blue-100 transition">
                           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
@@ -759,7 +635,6 @@ export default function InventoryTab({ items, loading, categories }: InventoryTa
                     )}
                   </div>
                 </div>
-
               </div>
             </div>
 
@@ -776,6 +651,12 @@ export default function InventoryTab({ items, loading, categories }: InventoryTa
       {/* ── View Detail Modal ── */}
       {modal==='view' && selItem && (() => {
         const imgs = resolveImages(selItem);
+        const stickerProps = {
+          officeOwner:     selItem.officeOwner,
+          inventoryNumber: selItem.inventoryNumber,
+          dateAcquired:    selItem.dateAcquired,
+          inventoryDate:   selItem.inventoryDate,
+        };
         return (
           <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4" role="dialog" aria-modal="true">
             <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col">
@@ -820,27 +701,13 @@ export default function InventoryTab({ items, loading, categories }: InventoryTa
                 </div>
                 <div className="pt-2">
                   <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-3">Property Sticker</p>
-                  <PropertySticker form={{
-                    name: selItem.name, category: selItem.category, subCategory: selItem.subCategory ?? '',
-                    isUnique: selItem.isUnique, isConsumable: selItem.isConsumable ?? false,
-                    quantity: selItem.quantity, condition: selItem.condition, status: selItem.status,
-                    inventoryNumber: selItem.inventoryNumber, serialNumber: selItem.serialNumber,
-                    officeOwner: selItem.officeOwner, dateAcquired: selItem.dateAcquired,
-                    inventoryDate: selItem.inventoryDate, imageUrl: selItem.imageUrl,
-                    imageUrls: imgs, value: selItem.value ?? null, notes: selItem.notes,
-                  }}/>
+                  {/* Shared PropertySticker component */}
+                  <PropertySticker {...stickerProps}/>
                 </div>
               </div>
               <div className="px-6 py-4 border-t border-gray-100 flex gap-3 flex-shrink-0">
-                <button onClick={() => printSticker({
-                  name: selItem.name, category: selItem.category, subCategory: selItem.subCategory ?? '',
-                  isUnique: selItem.isUnique, isConsumable: selItem.isConsumable ?? false,
-                  quantity: selItem.quantity, condition: selItem.condition, status: selItem.status,
-                  inventoryNumber: selItem.inventoryNumber, serialNumber: selItem.serialNumber,
-                  officeOwner: selItem.officeOwner, dateAcquired: selItem.dateAcquired,
-                  inventoryDate: selItem.inventoryDate, imageUrl: selItem.imageUrl,
-                  imageUrls: imgs, value: selItem.value ?? null, notes: selItem.notes,
-                })} className="flex items-center gap-2 px-4 py-2 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 text-sm font-medium hover:bg-blue-100 transition">
+                <button onClick={() => printPropertySticker(stickerProps)}
+                  className="flex items-center gap-2 px-4 py-2 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 text-sm font-medium hover:bg-blue-100 transition">
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
                   Print Sticker
                 </button>
@@ -873,9 +740,13 @@ export default function InventoryTab({ items, loading, categories }: InventoryTa
         </div>
       )}
 
-      {/* ── Global Image Lightbox ── */}
+      {/* ── Global Image Lightbox (shared component) ── */}
       {lightboxUrls && (
-        <Lightbox urls={lightboxUrls} startIndex={lightboxIdx} onClose={() => setLightboxUrls(null)}/>
+        <ImageLightbox
+          urls={lightboxUrls}
+          startIndex={lightboxIdx}
+          onClose={() => setLightboxUrls(null)}
+        />
       )}
     </div>
   );

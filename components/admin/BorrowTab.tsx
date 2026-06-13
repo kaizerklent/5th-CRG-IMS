@@ -4,12 +4,18 @@ import { InventoryItem, CustomCategory } from '@/lib/types/inventory';
 import { submitBorrowRequest, SelectedBorrowItem } from '@/lib/firebase/firestore';
 import { useSystemSettings } from '@/lib/hooks/useSystemSettings';
 import { resolveImages, resolvePrimaryImage } from '@/lib/utils/Images';
+import ImageLightbox from './ImageLightbox';
+import PropertySticker, { printPropertySticker } from './PropertySticker';
+
+// ─── Types ────────────────────────────────────────────────────────────────────
 
 interface BorrowTabProps {
   items: InventoryItem[];
   loadingItems: boolean;
   categories: CustomCategory[];
 }
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function Spinner() {
   return (
@@ -20,67 +26,20 @@ function Spinner() {
   );
 }
 
-function ImgOrPlaceholder({ url, name }: { url: string|null; name: string }) {
+function ImgOrPlaceholder({ url, name }: { url: string | null; name: string }) {
   return url
     ? <img src={url} alt={name} className="w-full h-full object-cover"/>
     : <svg className="w-5 h-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
+          d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
       </svg>;
 }
 
-function formatDate(val: string): string {
-  if (!val) return '—';
-  const d = new Date(val + 'T00:00:00');
-  if (isNaN(d.getTime())) return val;
-  return d.toLocaleDateString('en-PH', { day: 'numeric', month: 'short', year: 'numeric' });
-}
-
-function PropertySticker({ item }: { item: InventoryItem }) {
-  return (
-    <div style={{
-      width: '100%', maxWidth: 300, background: '#1e56b0', borderRadius: 10,
-      padding: '14px 16px 12px', fontFamily: 'Arial, sans-serif',
-      position: 'relative', overflow: 'hidden', border: '2px solid #174496', margin: '0 auto',
-    }}>
-      <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', opacity: 0.05, backgroundImage: 'repeating-linear-gradient(45deg, white 0px, white 1px, transparent 1px, transparent 10px)' }}/>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, gap: 8 }}>
-        <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'rgba(255,255,255,0.18)', border: '1.5px solid rgba(255,255,255,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden' }}>
-          <img src="/logo/639041159_928934899785899_6548860578269527636_n.png" alt="5CRG logo" style={{ width: 28, height: 28, objectFit: 'cover', borderRadius: '50%' }}/>
-        </div>
-        <div style={{ textAlign: 'center', flex: 1 }}>
-          <p style={{ color: 'rgba(255,255,255,0.8)', fontSize: 8, letterSpacing: '1.4px', textTransform: 'uppercase', margin: '0 0 2px' }}>5th Civil Relations Group</p>
-          <p style={{ color: 'white', fontSize: 19, fontWeight: 900, letterSpacing: '3px', textTransform: 'uppercase', margin: 0, lineHeight: 1 }}>PROPERTY</p>
-        </div>
-        <div style={{ width: 36 }}/>
-      </div>
-      <div style={{ height: 1, background: 'rgba(255,255,255,0.3)', marginBottom: 10 }}/>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {[
-          { label: 'Office:', value: item.officeOwner },
-          { label: 'Inventory Nr.:', value: item.inventoryNumber },
-          { label: 'Date Acquired:', value: formatDate(item.dateAcquired) },
-          { label: 'Inventory Date:', value: formatDate(item.inventoryDate) },
-        ].map(({ label, value }) => (
-          <div key={label} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <span style={{ color: 'rgba(255,255,255,0.78)', fontSize: 9.5, textTransform: 'uppercase', letterSpacing: '0.7px', width: 108, flexShrink: 0 }}>{label}</span>
-            <div style={{ flex: 1, background: 'white', borderRadius: 3, padding: '3px 8px', minHeight: 22 }}>
-              <span style={{ color: value ? '#1a3870' : '#aab4c8', fontSize: 11, fontWeight: 600, fontFamily: label === 'Inventory Nr.:' ? 'monospace' : 'Arial, sans-serif' }}>{value || '—'}</span>
-            </div>
-          </div>
-        ))}
-      </div>
-      <div style={{ marginTop: 10, borderTop: '1px solid rgba(255,255,255,0.2)', paddingTop: 7 }}>
-        <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: 7.5, textAlign: 'center', textTransform: 'uppercase', letterSpacing: '0.9px', margin: 0 }}>Tampering of this sticker is punishable by law</p>
-      </div>
-    </div>
-  );
-}
-
 const COND_COLOR: Record<string, string> = {
-  Good: 'bg-green-100 text-green-700',
-  Fair: 'bg-yellow-100 text-yellow-700',
-  Damaged: 'bg-red-100 text-red-700',
+  Good:           'bg-green-100 text-green-700',
+  Fair:           'bg-yellow-100 text-yellow-700',
+  Damaged:        'bg-red-100 text-red-700',
   'Under Repair': 'bg-orange-100 text-orange-700',
 };
 
@@ -93,10 +52,10 @@ function DetailField({ label, value }: { label: string; value: string | number }
   );
 }
 
-// ── Image carousel for the expanded item panel ────────────────────────────────
+// ─── Item image carousel (inside expanded row) ────────────────────────────────
 
 function ItemImageCarousel({ urls }: { urls: string[] }) {
-  const [idx, setIdx] = useState(0);
+  const [idx, setIdx]               = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
 
   if (urls.length === 0) return null;
@@ -112,7 +71,7 @@ function ItemImageCarousel({ urls }: { urls: string[] }) {
           <img src={urls[0]} alt="Item photo" className="w-full h-full object-cover"/>
         </div>
         {lightboxOpen && (
-          <CarouselLightbox urls={urls} startIndex={0} onClose={() => setLightboxOpen(false)}/>
+          <ImageLightbox urls={urls} startIndex={0} onClose={() => setLightboxOpen(false)}/>
         )}
       </>
     );
@@ -139,10 +98,14 @@ function ItemImageCarousel({ urls }: { urls: string[] }) {
             {idx + 1} / {urls.length}
           </div>
           <button onClick={prev} className="absolute left-2 top-1/2 -translate-y-1/2 w-7 h-7 bg-black/50 hover:bg-black/75 rounded-full flex items-center justify-center transition opacity-0 group-hover:opacity-100">
-            <svg className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7"/></svg>
+            <svg className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7"/>
+            </svg>
           </button>
           <button onClick={next} className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 bg-black/50 hover:bg-black/75 rounded-full flex items-center justify-center transition opacity-0 group-hover:opacity-100">
-            <svg className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7"/></svg>
+            <svg className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7"/>
+            </svg>
           </button>
         </div>
         <div className="flex gap-1.5 overflow-x-auto pb-1">
@@ -160,72 +123,36 @@ function ItemImageCarousel({ urls }: { urls: string[] }) {
           ))}
         </div>
       </div>
+
+      {/* FIX 1 ── Use shared ImageLightbox instead of duplicated CarouselLightbox */}
       {lightboxOpen && (
-        <CarouselLightbox urls={urls} startIndex={idx} onClose={() => setLightboxOpen(false)}/>
+        <ImageLightbox urls={urls} startIndex={idx} onClose={() => setLightboxOpen(false)}/>
       )}
     </>
   );
 }
 
-function CarouselLightbox({ urls, startIndex, onClose }: { urls: string[]; startIndex: number; onClose: () => void }) {
-  const [idx, setIdx] = useState(startIndex);
-  const prev = () => setIdx(i => (i - 1 + urls.length) % urls.length);
-  const next = () => setIdx(i => (i + 1) % urls.length);
+// ─── Expandable item row ──────────────────────────────────────────────────────
 
-  return (
-    <div className="fixed inset-0 bg-black/85 flex items-center justify-center z-[60] p-4 cursor-zoom-out" onClick={onClose}>
-      <div className="relative max-w-3xl w-full flex flex-col" onClick={e => e.stopPropagation()}>
-        <div className="bg-gray-900 text-white px-4 py-3 rounded-t-xl flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold">Photo {idx + 1} of {urls.length}</span>
-            {idx === 0 && <span className="text-xs bg-purple-700 text-white px-2 py-0.5 rounded-full">Primary</span>}
-          </div>
-          <button onClick={onClose} className="w-7 h-7 bg-gray-700 hover:bg-gray-600 rounded-lg flex items-center justify-center transition" aria-label="Close lightbox">
-            <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/>
-            </svg>
-          </button>
-        </div>
-        <div className="relative bg-gray-900 rounded-b-xl overflow-hidden">
-          <img src={urls[idx]} alt={`Item photo ${idx + 1}`} className="w-full max-h-[75vh] object-contain"/>
-          {urls.length > 1 && (
-            <>
-              <button onClick={prev} className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 bg-black/50 hover:bg-black/75 rounded-full flex items-center justify-center transition">
-                <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7"/></svg>
-              </button>
-              <button onClick={next} className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 bg-black/50 hover:bg-black/75 rounded-full flex items-center justify-center transition">
-                <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7"/></svg>
-              </button>
-            </>
-          )}
-        </div>
-        {urls.length > 1 && (
-          <div className="flex items-center gap-1.5 justify-center mt-3">
-            {urls.map((_, i) => (
-              <button key={i} onClick={() => setIdx(i)}
-                className={`rounded-full transition-all duration-200 ${i === idx ? 'w-4 h-2.5 bg-white' : 'w-2.5 h-2.5 bg-white/40 hover:bg-white/70'}`}/>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  );
+interface ItemRowProps {
+  item:       InventoryItem;
+  isSelected: boolean;
+  onToggle:   () => void;
+  quantity:   number;
+  onSetQty:   (qty: number) => void;
+  // FIX 2 ── pass live item so qty cap stays accurate even after stock changes
+  liveItem:   InventoryItem;
 }
 
-// ── Expandable item row ───────────────────────────────────────────────────────
-
-function ItemRow({
-  item, isSelected, onToggle, quantity, onSetQty,
-}: {
-  item: InventoryItem;
-  isSelected: boolean;
-  onToggle: () => void;
-  quantity: number;
-  onSetQty: (qty: number) => void;
-}) {
+function ItemRow({ item, isSelected, onToggle, quantity, onSetQty, liveItem }: ItemRowProps) {
   const [expanded, setExpanded] = useState(false);
   const imgs       = resolveImages(item);
   const primaryImg = imgs[0] ?? null;
+
+  // FIX 3 ── collapse when deselected so empty panel doesn't linger
+  useEffect(() => {
+    if (!isSelected) setExpanded(false);
+  }, [isSelected]);
 
   return (
     <div className={`border-b border-gray-100 transition ${isSelected ? 'bg-purple-50' : 'bg-white'}`}>
@@ -258,12 +185,25 @@ function ItemRow({
         </div>
 
         <div className="flex-1 min-w-0 cursor-pointer" onClick={onToggle}>
-          <p className="text-sm font-medium text-gray-800 truncate">{item.name}</p>
-          <p className="text-xs text-gray-500">{item.category} • {item.inventoryNumber || 'No inv. no.'}</p>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <p className="text-sm font-medium text-gray-800 truncate">{item.name}</p>
+            {/* FIX 4 ── Consumable badge so admin can distinguish from bulk items */}
+            {item.isConsumable && (
+              <span className="text-xs bg-amber-100 text-amber-700 font-semibold px-1.5 py-0.5 rounded-full flex-shrink-0">
+                Consumable
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-gray-500">{item.category}{item.subCategory ? ` › ${item.subCategory}` : ''} • {item.inventoryNumber || 'No inv. no.'}</p>
         </div>
 
         <div className="text-right flex-shrink-0 mr-1">
-          {!item.isUnique && <p className="text-xs text-gray-500 mb-0.5">Qty: {item.quantity}</p>}
+          {/* FIX 4 (continued) ── show qty label for both bulk AND consumable */}
+          {!item.isUnique && (
+            <p className="text-xs text-gray-500 mb-0.5">
+              {item.isConsumable ? 'Stock:' : 'Qty:'} {item.quantity}
+            </p>
+          )}
           <span className="badge-available">Available</span>
         </div>
 
@@ -274,7 +214,8 @@ function ItemRow({
           aria-expanded={expanded}
           className="p-1.5 rounded-lg text-gray-400 hover:text-purple-700 hover:bg-purple-50 transition flex-shrink-0"
         >
-          <svg className={`w-4 h-4 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <svg className={`w-4 h-4 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}
+            fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7"/>
           </svg>
         </button>
@@ -285,21 +226,26 @@ function ItemRow({
         <div className="px-5 pb-5 pt-1 border-t border-gray-100 space-y-4 bg-white">
           {imgs.length > 0 && (
             <div>
-              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Photos ({imgs.length})</p>
+              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
+                Photos ({imgs.length})
+              </p>
               <ItemImageCarousel urls={imgs}/>
             </div>
           )}
+
           <div>
             <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Item Details</p>
             <div className="grid grid-cols-2 gap-2">
-              <DetailField label="Category"      value={item.category}/>
-              <DetailField label="Asset Type"    value={item.isUnique ? 'Unique Asset' : 'Bulk Item'}/>
-              <DetailField label="Quantity"      value={item.quantity}/>
-              <DetailField label="Inventory No." value={item.inventoryNumber || '—'}/>
-              <DetailField label="Serial No."    value={item.serialNumber || '—'}/>
-              <DetailField label="Office Owner"  value={item.officeOwner || '—'}/>
-              <DetailField label="Date Acquired" value={formatDate(item.dateAcquired)}/>
-              <DetailField label="Last Inventory" value={formatDate(item.inventoryDate)}/>
+              <DetailField label="Category"       value={item.category}/>
+              {/* FIX 4 (continued) ── show correct asset type including consumable */}
+              <DetailField
+                label="Asset Type"
+                value={item.isConsumable ? 'Consumable' : item.isUnique ? 'Unique Asset' : 'Bulk Item'}
+              />
+              <DetailField label="Quantity"       value={item.quantity}/>
+              <DetailField label="Inventory No."  value={item.inventoryNumber || '—'}/>
+              <DetailField label="Serial No."     value={item.serialNumber || '—'}/>
+              <DetailField label="Office Owner"   value={item.officeOwner || '—'}/>
               <div className="col-span-2 bg-gray-50 rounded-lg px-3 py-2">
                 <p className="text-xs text-gray-500 mb-1">Condition</p>
                 <span className={`text-xs font-medium px-2.5 py-0.5 rounded-full ${COND_COLOR[item.condition] || 'bg-gray-100 text-gray-700'}`}>
@@ -312,21 +258,73 @@ function ItemRow({
                   <p className="text-sm text-gray-800">{item.notes}</p>
                 </div>
               )}
+              {/* FIX 4 (continued) ── consumable warning in detail panel */}
+              {item.isConsumable && (
+                <div className="col-span-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2.5 flex items-start gap-2">
+                  <svg className="w-3.5 h-3.5 text-amber-600 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd"/>
+                  </svg>
+                  <p className="text-xs text-amber-700">
+                    <strong>Consumable item</strong> — borrowing will permanently reduce the stock count. Items are not restored on return.
+                  </p>
+                </div>
+              )}
             </div>
           </div>
+
+          {/* FIX 1 (continued) ── Use shared PropertySticker */}
           <div>
             <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Property Sticker</p>
-            <PropertySticker item={item}/>
+            <PropertySticker
+              officeOwner={item.officeOwner}
+              inventoryNumber={item.inventoryNumber}
+              dateAcquired={item.dateAcquired}
+              inventoryDate={item.inventoryDate}
+              showLogo={true}
+            />
+            <button
+              type="button"
+              onClick={() => printPropertySticker({
+                officeOwner:     item.officeOwner,
+                inventoryNumber: item.inventoryNumber,
+                dateAcquired:    item.dateAcquired,
+                inventoryDate:   item.inventoryDate,
+              })}
+              className="mt-3 mx-auto flex items-center gap-2 px-4 py-2 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 text-sm font-medium hover:bg-blue-100 transition"
+            >
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                  d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+              </svg>
+              Print Sticker
+            </button>
           </div>
+
+          {/* ── Quantity + select action — only ONE place (expanded panel) ── */}
+          {/* FIX 5 ── qty control lives here only; removed from summary strip */}
           <div className="flex items-center gap-3 pt-1">
             {isSelected && !item.isUnique && (
               <div className="flex items-center gap-2">
                 <span className="text-xs text-gray-600 font-medium">Qty:</span>
-                <button type="button" onClick={() => onSetQty(quantity - 1)}
-                  className="w-7 h-7 rounded-lg border border-gray-200 text-gray-600 text-sm flex items-center justify-center hover:bg-gray-50 transition">−</button>
+                <button
+                  type="button"
+                  onClick={() => onSetQty(quantity - 1)}
+                  disabled={quantity <= 1}
+                  className="w-7 h-7 rounded-lg border border-gray-200 text-gray-600 text-sm flex items-center justify-center hover:bg-gray-50 transition disabled:opacity-40"
+                >
+                  −
+                </button>
                 <span className="text-sm font-semibold w-6 text-center">{quantity}</span>
-                <button type="button" onClick={() => onSetQty(quantity + 1)}
-                  className="w-7 h-7 rounded-lg border border-gray-200 text-gray-600 text-sm flex items-center justify-center hover:bg-gray-50 transition">+</button>
+                <button
+                  type="button"
+                  // FIX 2 ── cap against live item qty, not the stale selection snapshot
+                  onClick={() => onSetQty(quantity + 1)}
+                  disabled={quantity >= liveItem.quantity}
+                  className="w-7 h-7 rounded-lg border border-gray-200 text-gray-600 text-sm flex items-center justify-center hover:bg-gray-50 transition disabled:opacity-40"
+                >
+                  +
+                </button>
+                <span className="text-xs text-gray-400">/ {liveItem.quantity} available</span>
               </div>
             )}
             <button
@@ -342,6 +340,38 @@ function ItemRow({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+// ─── Removed item toast ───────────────────────────────────────────────────────
+// FIX 6 ── notify the admin when a selected item gets removed due to going unavailable
+
+interface RemovedToast {
+  id:   string;
+  name: string;
+}
+
+function RemovedItemToast({ items, onDismiss }: { items: RemovedToast[]; onDismiss: (id: string) => void }) {
+  if (items.length === 0) return null;
+  return (
+    <div className="fixed bottom-6 right-6 z-50 flex flex-col gap-2 pointer-events-none">
+      {items.map(t => (
+        <div key={t.id}
+          className="flex items-center gap-3 bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 shadow-lg pointer-events-auto max-w-sm animate-in slide-in-from-right">
+          <svg className="w-4 h-4 text-amber-600 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+            <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd"/>
+          </svg>
+          <p className="text-sm text-amber-800 flex-1">
+            <strong>"{t.name}"</strong> is no longer available and was removed from your selection.
+          </p>
+          <button onClick={() => onDismiss(t.id)} className="text-amber-500 hover:text-amber-700 transition flex-shrink-0">
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+      ))}
     </div>
   );
 }
@@ -362,7 +392,12 @@ export default function BorrowTab({ items, loadingItems, categories }: BorrowTab
   const [notes, setNotes]           = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess]       = useState(false);
-  const [error, setError]           = useState<string|null>(null);
+  const [error, setError]           = useState<string | null>(null);
+
+  // FIX 6 ── track removed items for toast notifications
+  const [removedToasts, setRemovedToasts] = useState<RemovedToast[]>([]);
+
+  // ── Default return date ───────────────────────────────────────────────────
 
   const defaultReturn = useMemo(() => {
     const d = new Date();
@@ -370,43 +405,78 @@ export default function BorrowTab({ items, loadingItems, categories }: BorrowTab
     return d.toISOString().split('T')[0];
   }, [settings.defaultReturnDays]);
 
+  // FIX 10 (originally listed as #2) ── pre-fill return date initially and
+  // re-apply defaultReturn whenever settings change, but only if the field
+  // is currently empty (admin intentionally clearing it is still respected).
   useEffect(() => {
     setReturnDate(prev => prev || defaultReturn);
   }, [defaultReturn]);
 
-  // Remove selected items that became unavailable in real-time
+  // ── Remove selections that are no longer available ────────────────────────
+
   useEffect(() => {
-    const ids = new Set(items.map(i => i.id));
-    setSelected(prev => prev.filter(s => ids.has(s.item.id)));
+    const liveIds = new Set(items.map(i => i.id));
+    setSelected(prev => {
+      const next = prev.filter(s => liveIds.has(s.item.id));
+      // FIX 6 ── queue toasts for anything that was just dropped
+      const dropped = prev.filter(s => !liveIds.has(s.item.id));
+      if (dropped.length > 0) {
+        setRemovedToasts(t => [
+          ...t,
+          ...dropped.map(d => ({ id: d.item.id, name: d.item.name })),
+        ]);
+      }
+      return next;
+    });
   }, [items]);
 
-  // Category names for the filter dropdown
+  // Auto-dismiss toasts after 6 s
+  useEffect(() => {
+    if (removedToasts.length === 0) return;
+    const timer = setTimeout(() => {
+      setRemovedToasts(t => t.slice(1));
+    }, 6000);
+    return () => clearTimeout(timer);
+  }, [removedToasts]);
+
+  // ── Filtering ─────────────────────────────────────────────────────────────
+
   const catNames = categories.map(c => c.name);
 
   const filtered = items.filter(item => {
     const q = search.toLowerCase();
-    return (cat === 'All' || item.category === cat) &&
+    return (
+      (cat === 'All' || item.category === cat) &&
       (item.name.toLowerCase().includes(q) ||
        item.inventoryNumber.toLowerCase().includes(q) ||
-       item.serialNumber.toLowerCase().includes(q));
+       item.serialNumber.toLowerCase().includes(q))
+    );
   });
+
+  // ── Selection helpers ─────────────────────────────────────────────────────
 
   const isSelected = (id: string) => selected.some(s => s.item.id === id);
   const getQty     = (id: string) => selected.find(s => s.item.id === id)?.quantity ?? 1;
 
   function toggle(item: InventoryItem) {
-    setSelected(prev => isSelected(item.id)
-      ? prev.filter(s => s.item.id !== item.id)
-      : [...prev, { item, quantity: 1 }]
+    setSelected(prev =>
+      isSelected(item.id)
+        ? prev.filter(s => s.item.id !== item.id)
+        : [...prev, { item, quantity: 1 }]
     );
   }
 
   function setQty(itemId: string, qty: number) {
+    // FIX 2 ── cap against the live item's current quantity
+    const live = items.find(i => i.id === itemId);
+    const max  = live?.quantity ?? 1;
     setSelected(prev => prev.map(s => {
       if (s.item.id !== itemId) return s;
-      return { ...s, quantity: Math.min(Math.max(1, qty), s.item.quantity) };
+      return { ...s, quantity: Math.min(Math.max(1, qty), max) };
     }));
   }
+
+  // ── Submit ────────────────────────────────────────────────────────────────
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -414,17 +484,30 @@ export default function BorrowTab({ items, loadingItems, categories }: BorrowTab
     setSubmitting(true); setError(null);
     try {
       await submitBorrowRequest(name, dept, contact, selected, borrowDate, returnDate || null, notes);
-      setSelected([]); setName(''); setDept(''); setContact('');
-      setReturnDate(''); setNotes('');
+
+      // Reset form
+      setSelected([]);
+      setName(''); setDept(''); setContact('');
+      setNotes('');
       setBorrowDate(new Date().toISOString().split('T')[0]);
-      setSuccess(true); setTimeout(() => setSuccess(false), 4000);
+      // FIX 10 ── re-apply defaultReturn after submit instead of leaving blank
+      setReturnDate(defaultReturn);
+
+      setSuccess(true);
+      setTimeout(() => setSuccess(false), 4000);
     } catch (err: any) {
       setError(err?.message || 'Failed to submit. Please try again.');
-    } finally { setSubmitting(false); }
+    } finally {
+      setSubmitting(false);
+    }
   }
+
+  // ─────────────────────────────────────────────────────────────────────────
 
   return (
     <div className="w-full space-y-4">
+
+      {/* Success banner */}
       {success && (
         <div className="bg-green-50 border border-green-200 rounded-xl p-4 flex items-center gap-3">
           <svg className="w-5 h-5 text-green-600 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
@@ -433,6 +516,8 @@ export default function BorrowTab({ items, loadingItems, categories }: BorrowTab
           <p className="text-sm font-medium text-green-800">Borrow request submitted successfully!</p>
         </div>
       )}
+
+      {/* Error banner */}
       {error && (
         <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-800">{error}</div>
       )}
@@ -459,7 +544,6 @@ export default function BorrowTab({ items, loadingItems, categories }: BorrowTab
               onChange={e => setSearch(e.target.value)}
               className="input-base"
             />
-            {/* Category filter — live from Firestore */}
             <select
               value={cat}
               onChange={e => setCat(e.target.value)}
@@ -472,53 +556,72 @@ export default function BorrowTab({ items, loadingItems, categories }: BorrowTab
           </div>
 
           <div className="divide-y-0 max-h-[540px] overflow-y-auto">
-            {loadingItems
-              ? <div className="py-8 flex items-center justify-center gap-2 text-gray-400 text-sm"><Spinner/>Loading...</div>
-              : filtered.length === 0
-                ? <p className="text-sm text-gray-500 text-center py-8">No available items found.</p>
-                : filtered.map(item => (
-                  <ItemRow
-                    key={item.id}
-                    item={item}
-                    isSelected={isSelected(item.id)}
-                    onToggle={() => toggle(item)}
-                    quantity={getQty(item.id)}
-                    onSetQty={qty => setQty(item.id, qty)}
-                  />
-                ))
-            }
+            {loadingItems ? (
+              <div className="py-8 flex items-center justify-center gap-2 text-gray-400 text-sm">
+                <Spinner/>Loading...
+              </div>
+            ) : filtered.length === 0 ? (
+              <p className="text-sm text-gray-500 text-center py-8">No available items found.</p>
+            ) : filtered.map(item => (
+              <ItemRow
+                key={item.id}
+                item={item}
+                liveItem={item}   // FIX 2 ── always pass the live reference
+                isSelected={isSelected(item.id)}
+                onToggle={() => toggle(item)}
+                quantity={getQty(item.id)}
+                onSetQty={qty => setQty(item.id, qty)}
+              />
+            ))}
           </div>
 
-          {/* Selected summary strip */}
+          {/* ── Selected summary strip ── */}
           {selected.length > 0 && (
             <div className="border-t border-gray-100 px-5 py-3 bg-purple-50">
-              <p className="text-xs font-semibold text-purple-700 mb-2">Selected ({selected.length})</p>
-              {selected.map(s => (
-                <div key={s.item.id} className="flex items-center gap-2 mb-1.5">
-                  <div className="w-6 h-6 rounded bg-gray-200 overflow-hidden flex-shrink-0">
-                    {resolvePrimaryImage(s.item)
-                      ? <img src={resolvePrimaryImage(s.item)!} alt={s.item.name} className="w-full h-full object-cover"/>
-                      : <div className="w-full h-full bg-gray-200"/>
-                    }
-                  </div>
-                  <span className="text-xs text-gray-700 flex-1 truncate">{s.item.name}</span>
-                  {!s.item.isUnique && (
-                    <div className="flex items-center gap-1">
-                      <button type="button" onClick={() => setQty(s.item.id, s.quantity - 1)}
-                        className="w-6 h-6 rounded bg-white border border-gray-200 text-gray-600 text-xs flex items-center justify-center hover:bg-gray-50">−</button>
-                      <span className="text-xs w-5 text-center font-medium">{s.quantity}</span>
-                      <button type="button" onClick={() => setQty(s.item.id, s.quantity + 1)}
-                        className="w-6 h-6 rounded bg-white border border-gray-200 text-gray-600 text-xs flex items-center justify-center hover:bg-gray-50">+</button>
+              <p className="text-xs font-semibold text-purple-700 mb-2">
+                Selected ({selected.length})
+              </p>
+              {selected.map(s => {
+                // FIX 5 ── summary strip shows name + qty read-only; qty editing is
+                // only in the expanded row panel to avoid duplicate controls.
+                const liveItem = items.find(i => i.id === s.item.id);
+                return (
+                  <div key={s.item.id} className="flex items-center gap-2 mb-1.5">
+                    <div className="w-6 h-6 rounded bg-gray-200 overflow-hidden flex-shrink-0">
+                      {resolvePrimaryImage(s.item)
+                        ? <img src={resolvePrimaryImage(s.item)!} alt={s.item.name} className="w-full h-full object-cover"/>
+                        : <div className="w-full h-full bg-gray-200"/>
+                      }
                     </div>
-                  )}
-                  <button type="button" onClick={() => toggle(s.item)} aria-label={`Remove ${s.item.name}`}
-                    className="text-gray-400 hover:text-red-500 transition">
-                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/>
-                    </svg>
-                  </button>
-                </div>
-              ))}
+                    <span className="text-xs text-gray-700 flex-1 truncate">{s.item.name}</span>
+                    {/* FIX 5 ── qty displayed as badge only, not editable here */}
+                    {!s.item.isUnique && (
+                      <span className="text-xs text-purple-600 font-semibold bg-purple-100 px-1.5 py-0.5 rounded-full flex-shrink-0">
+                        ×{s.quantity}
+                      </span>
+                    )}
+                    {/* FIX 4 ── consumable indicator in summary strip */}
+                    {s.item.isConsumable && (
+                      <span className="text-xs text-amber-600 font-semibold bg-amber-100 px-1.5 py-0.5 rounded-full flex-shrink-0">
+                        consumable
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => toggle(s.item)}
+                      aria-label={`Remove ${s.item.name}`}
+                      className="text-gray-400 hover:text-red-500 transition flex-shrink-0"
+                    >
+                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/>
+                      </svg>
+                    </button>
+                  </div>
+                );
+              })}
+              <p className="text-xs text-gray-400 mt-2">
+                To adjust quantity, expand the item row above.
+              </p>
             </div>
           )}
         </div>
@@ -528,49 +631,82 @@ export default function BorrowTab({ items, loadingItems, categories }: BorrowTab
           <h3 className="text-sm font-semibold text-gray-800 mb-4">Borrower Information</h3>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Full Name <span className="text-red-500">*</span></label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Full Name <span className="text-red-500">*</span>
+              </label>
               <input type="text" required value={name} onChange={e => setName(e.target.value)}
                 placeholder="e.g. Juan dela Cruz" className="input-base"/>
             </div>
+
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Department <span className="text-red-500">*</span></label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Department <span className="text-red-500">*</span>
+              </label>
               <input type="text" required value={dept} onChange={e => setDept(e.target.value)}
                 placeholder="e.g. IT Department" className="input-base"/>
             </div>
+
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Contact Number <span className="text-red-500">*</span></label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Contact Number <span className="text-red-500">*</span>
+              </label>
               <input type="text" required value={contact} onChange={e => setContact(e.target.value)}
                 placeholder="e.g. 09171234567" className="input-base"/>
             </div>
+
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Borrow Date <span className="text-red-500">*</span></label>
-                <input type="date" required value={borrowDate} onChange={e => setBorrowDate(e.target.value)} aria-label="Borrow Date" className="input-base"/>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Borrow Date <span className="text-red-500">*</span>
+                </label>
+                <input type="date" required value={borrowDate}
+                  onChange={e => setBorrowDate(e.target.value)}
+                  aria-label="Borrow Date" className="input-base"/>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Return Date <span className="text-xs text-gray-400 font-normal">(optional)</span>
+                  Return Date
+                  <span className="text-xs text-gray-400 font-normal ml-1">(optional)</span>
                 </label>
-                <input type="date" value={returnDate} onChange={e => setReturnDate(e.target.value)} aria-label="Return Date" className="input-base"/>
-                {!returnDate && <p className="text-xs text-yellow-600 mt-1">⚠️ No date — will show yellow flag on borrowed list</p>}
-                {returnDate && <p className="text-xs text-gray-400 mt-1">Pre-filled from settings ({settings.defaultReturnDays}d)</p>}
+                <input type="date" value={returnDate}
+                  onChange={e => setReturnDate(e.target.value)}
+                  aria-label="Return Date" className="input-base"/>
+                {!returnDate
+                  ? <p className="text-xs text-yellow-600 mt-1">⚠️ No date — will show yellow flag on borrowed list</p>
+                  : <p className="text-xs text-gray-400 mt-1">Pre-filled from settings ({settings.defaultReturnDays}d)</p>
+                }
               </div>
             </div>
+
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Notes <span className="text-xs text-gray-400 font-normal">(optional)</span></label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Notes <span className="text-xs text-gray-400 font-normal">(optional)</span>
+              </label>
               <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={2}
                 placeholder="Any notes about this borrow..." className="input-base resize-none"/>
             </div>
-            <button type="submit" disabled={submitting || selected.length === 0} className="btn-primary w-full py-3">
+
+            <button
+              type="submit"
+              disabled={submitting || selected.length === 0}
+              className="btn-primary w-full py-3"
+            >
               {submitting
                 ? <><Spinner/> Submitting...</>
                 : selected.length === 0
                   ? 'Select at least one item'
-                  : `Confirm Borrow (${selected.length} item${selected.length > 1 ? 's' : ''})`}
+                  : `Confirm Borrow (${selected.length} item${selected.length > 1 ? 's' : ''})`
+              }
             </button>
           </form>
         </div>
       </div>
+
+      {/* FIX 6 ── removed-item toast notifications */}
+      <RemovedItemToast
+        items={removedToasts}
+        onDismiss={id => setRemovedToasts(t => t.filter(x => x.id !== id))}
+      />
     </div>
   );
 }

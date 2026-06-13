@@ -4,6 +4,8 @@ import { useAuth } from '@/lib/firebase/AuthContext';
 import { markReturned } from '@/lib/firebase/firestore';
 import { BorrowRequest, InventoryItem, Vehicle, VehicleExpense, TabId } from '@/lib/types/inventory';
 import { useSystemSettings } from '@/lib/hooks/useSystemSettings';
+// ── Shared component (replaces inline PropertySticker in this file) ───────────
+import PropertySticker from './PropertySticker';
 
 function StatCard({ label, value, color, icon }: {
   label: string; value: number | string;
@@ -44,49 +46,6 @@ function Spinner({ sm }: { sm?: boolean }) {
       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
       <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"/>
     </svg>
-  );
-}
-
-// ── Property Sticker (inline, read-only) ─────────────────────────────────────
-
-function PropertySticker({ item }: { item: InventoryItem }) {
-  return (
-    <div style={{
-      width: '100%', maxWidth: 280, background: '#1e56b0', borderRadius: 10,
-      padding: '12px 14px 10px', fontFamily: 'Arial, sans-serif', position: 'relative',
-      overflow: 'hidden', border: '2px solid #174496', margin: '0 auto',
-    }}>
-      <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', opacity: 0.05, backgroundImage: 'repeating-linear-gradient(45deg, white 0px, white 1px, transparent 1px, transparent 10px)' }}/>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 8 }}>
-        <div style={{ width: 30, height: 30, borderRadius: '50%', background: 'rgba(255,255,255,0.18)', border: '1.5px solid rgba(255,255,255,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden' }}>
-          <img src="/logo/639041159_928934899785899_6548860578269527636_n.png" alt="5CRG logo" style={{ width: 24, height: 24, objectFit: 'cover', borderRadius: '50%' }}/>
-        </div>
-        <div style={{ textAlign: 'center', flex: 1 }}>
-          <p style={{ color: 'rgba(255,255,255,0.8)', fontSize: 7, letterSpacing: '1.4px', textTransform: 'uppercase', margin: '0 0 1px' }}>5th Civil Relations Group</p>
-          <p style={{ color: 'white', fontSize: 16, fontWeight: 900, letterSpacing: '3px', textTransform: 'uppercase', margin: 0, lineHeight: 1 }}>PROPERTY</p>
-        </div>
-        <div style={{ width: 30 }}/>
-      </div>
-      <div style={{ height: 1, background: 'rgba(255,255,255,0.3)', marginBottom: 8 }}/>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-        {[
-          { label: 'Office:', value: item.officeOwner },
-          { label: 'Inventory Nr.:', value: item.inventoryNumber },
-          { label: 'Date Acquired:', value: formatDate(item.dateAcquired) },
-          { label: 'Inventory Date:', value: formatDate(item.inventoryDate) },
-        ].map(({ label, value }) => (
-          <div key={label} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <span style={{ color: 'rgba(255,255,255,0.78)', fontSize: 8.5, textTransform: 'uppercase', letterSpacing: '0.6px', width: 94, flexShrink: 0 }}>{label}</span>
-            <div style={{ flex: 1, background: 'white', borderRadius: 3, padding: '2px 6px', minHeight: 18 }}>
-              <span style={{ color: value ? '#1a3870' : '#aab4c8', fontSize: 10, fontWeight: 600, fontFamily: label === 'Inventory Nr.:' ? 'monospace' : 'Arial, sans-serif' }}>{value || '—'}</span>
-            </div>
-          </div>
-        ))}
-      </div>
-      <div style={{ marginTop: 8, borderTop: '1px solid rgba(255,255,255,0.2)', paddingTop: 6 }}>
-        <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: 7, textAlign: 'center', textTransform: 'uppercase', letterSpacing: '0.9px', margin: 0 }}>Tampering of this sticker is punishable by law</p>
-      </div>
-    </div>
   );
 }
 
@@ -155,9 +114,16 @@ function BorrowedItemCard({ borrowedItem, inventoryItems }: {
                   <p className="text-xs text-gray-700">{inv.notes}</p>
                 </div>
               )}
+              {/* ── Shared PropertySticker (replaces inline version) ── */}
               <div>
                 <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">Property Sticker</p>
-                <PropertySticker item={inv}/>
+                <PropertySticker
+                  officeOwner={inv.officeOwner}
+                  inventoryNumber={inv.inventoryNumber}
+                  dateAcquired={inv.dateAcquired}
+                  inventoryDate={inv.inventoryDate}
+                  showLogo={true}
+                />
               </div>
             </>
           )}
@@ -199,7 +165,6 @@ function QuickReturnConfirm({
           <p className="text-xs text-gray-600">{req.items.map(i => i.itemName).join(', ')}</p>
         </div>
 
-        {/* ── Updated warning banner ── */}
         <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2.5 mb-4 flex items-start gap-2">
           <svg className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
             <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd"/>
