@@ -121,6 +121,8 @@ export interface POLTransaction {
   fuel: string;
   liters: number;
   note: string;
+  slipNo?: string;     // gas slip or DA number
+  docs?: string[];     // document URLs
   date: string;        // YYYY-MM-DD
   balance: number;     // balance AFTER this transaction
   adminName: string;

@@ -178,6 +178,9 @@ function MultiDamageUploader({ urls, onAdd, onRemove }: MultiDamageUploaderProps
 }
 
 // ─── Verification photo uploader (Step 1) ────────────────────────────────────
+// FIX 5 ── folder changed from 'damage' to 'inventory' — verification photos
+// are proof-of-return, not damage evidence; wrong folder made them hard to
+// distinguish in Cloudinary.
 
 function VerifyPhotoUploader({
   urls, onAdd, onRemove,
@@ -195,7 +198,8 @@ function VerifyPhotoUploader({
   const handleFile = useCallback(async (file: File) => {
     setError(null); setUploading(true); setProgress(0);
     try {
-      const result = await uploadToCloudinary(file, 'damage', pct => setProgress(pct));
+      // FIX 5 ── was 'damage', now 'inventory' (proof-of-return ≠ damage photo)
+      const result = await uploadToCloudinary(file, 'inventory', pct => setProgress(pct));
       onAdd(result.url);
     } catch (err: any) {
       setError(err?.message || 'Upload failed.');
@@ -218,7 +222,7 @@ function VerifyPhotoUploader({
     <div className="space-y-2">
       <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide">
         Photo of Returned Item
-        <span className="text-gray-400 font-normal normal-case ml-1">(optional — stored as proof)</span>
+        <span className="text-gray-400 font-normal normal-case ml-1">(optional — stored as proof of return)</span>
       </label>
 
       {urls.length > 0 && (
@@ -288,7 +292,6 @@ function VerifyPhotoUploader({
 function StepIndicator({ step }: { step: 1 | 2 }) {
   return (
     <div className="flex items-center gap-2">
-      {/* Step 1 */}
       <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition
         ${step === 1 ? 'bg-blue-600 text-white' : 'bg-green-100 text-green-700'}`}>
         {step === 1
@@ -299,11 +302,7 @@ function StepIndicator({ step }: { step: 1 | 2 }) {
         }
         <span>Verify Item</span>
       </div>
-
-      {/* Connector */}
       <div className={`h-0.5 w-6 rounded-full transition ${step === 2 ? 'bg-green-400' : 'bg-gray-200'}`}/>
-
-      {/* Step 2 */}
       <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition
         ${step === 2 ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-400'}`}>
         <span>2</span>
@@ -311,6 +310,14 @@ function StepIndicator({ step }: { step: 1 | 2 }) {
       </div>
     </div>
   );
+}
+
+// ─── Per-item checklist type ──────────────────────────────────────────────────
+
+interface ItemChecklist {
+  name:      boolean;
+  invNo:     boolean;
+  inspected: boolean;
 }
 
 // ─── Return Modal ─────────────────────────────────────────────────────────────
@@ -327,38 +334,66 @@ function ReturnModal({ req, inventoryItems, onClose, onConfirm }: {
     verification: ReturnVerification
   ) => Promise<void>;
 }) {
-  // ── Step state ──────────────────────────────────────────────────────────────
   const [step, setStep] = useState<1 | 2>(1);
 
-  // ── Step 1 state ─────────────────────────────────────────────────────────
-  const [serialInputs, setSerialInputs] = useState<Record<string, string>>({});
+  // ── Step 1 state ──────────────────────────────────────────────────────────
+  const [serialInputs,  setSerialInputs]  = useState<Record<string, string>>({});
   const [serialResults, setSerialResults] = useState<Record<string, 'match' | 'mismatch' | 'empty' | 'no-serial'>>({});
-  const [checklist, setChecklist] = useState({ name: false, invNo: false, inspected: false });
+
+  // FIX 1 + FIX 2 ── per-item checklist state keyed by itemId, replacing the
+  // single shared { name, invNo, inspected } object that covered all no-serial
+  // items at once regardless of how many there were.
+  const [checklists, setChecklists] = useState<Record<string, ItemChecklist>>({});
+
   const [verifyPhotoUrls, setVerifyPhotoUrls] = useState<string[]>([]);
 
-// ── Step 2 state ─────────────────────────────────────────────────────────
-  const [cond, setCond]           = useState<'Good' | 'Fair' | 'Damaged'>('Good');
-  const [notes, setNotes]         = useState('');
+  // ── Step 2 state ──────────────────────────────────────────────────────────
+  const [cond,       setCond]       = useState<'Good' | 'Fair' | 'Damaged'>('Good');
+  const [notes,      setNotes]      = useState('');
   const [returnedBy, setReturnedBy] = useState('');
-  const [photoUrls, setPhotoUrls] = useState<string[]>([]);
-  const [busy, setBusy]           = useState(false);
-  const [err, setErr]             = useState<string | null>(null);
+  const [photoUrls,  setPhotoUrls]  = useState<string[]>([]);
+  const [busy,       setBusy]       = useState(false);
+  const [err,        setErr]        = useState<string | null>(null);
 
-  // Clear damage photos when switching away from Damaged
-  useEffect(() => {
-    if (cond !== 'Damaged') setPhotoUrls([]);
-  }, [cond]);
+  // FIX 7 ── instead of silently wiping photos via useEffect, track whether we
+  // need to show a confirmation prompt before discarding uploaded damage photos.
+  const [condSwitchPending, setCondSwitchPending] = useState<'Good' | 'Fair' | null>(null);
 
-  // ── Initialise serial result states ──────────────────────────────────────
+  function handleCondChange(next: 'Good' | 'Fair' | 'Damaged') {
+    if (next !== 'Damaged' && photoUrls.length > 0) {
+      // Warn before discarding uploaded damage photos
+      setCondSwitchPending(next as 'Good' | 'Fair');
+    } else {
+      if (next !== 'Damaged') setPhotoUrls([]);
+      setCond(next);
+    }
+  }
+
+  function confirmCondSwitch() {
+    if (!condSwitchPending) return;
+    setPhotoUrls([]);
+    setCond(condSwitchPending);
+    setCondSwitchPending(null);
+  }
+
+  // FIX 4 ── use req.id (stable string) instead of req.items (new array
+  // reference on every parent re-render) so serial inputs are NOT reset
+  // mid-flow when the parent component re-renders.
   useEffect(() => {
-    const initial: Record<string, 'match' | 'mismatch' | 'empty' | 'no-serial'> = {};
+    const initialResults: Record<string, 'match' | 'mismatch' | 'empty' | 'no-serial'> = {};
+    const initialChecklists: Record<string, ItemChecklist> = {};
+
     req.items.forEach(bi => {
-      initial[bi.itemId] = bi.serialNumber ? 'empty' : 'no-serial';
+      initialResults[bi.itemId]    = bi.serialNumber ? 'empty' : 'no-serial';
+      initialChecklists[bi.itemId] = { name: false, invNo: false, inspected: false };
     });
-    setSerialResults(initial);
-  }, [req.items]);
+
+    setSerialResults(initialResults);
+    setChecklists(initialChecklists);
+  }, [req.id]); // FIX 4 ── was [req.items], now [req.id]
 
   // ── Serial input handler ──────────────────────────────────────────────────
+
   function handleSerialInput(itemId: string, storedSerial: string, input: string) {
     setSerialInputs(prev => ({ ...prev, [itemId]: input }));
     if (!input.trim()) {
@@ -370,22 +405,33 @@ function ReturnModal({ req, inventoryItems, onClose, onConfirm }: {
     }
   }
 
-  // ── Can proceed to Step 2 ─────────────────────────────────────────────────
+  // FIX 1 + FIX 2 ── per-item checklist toggle
+  function toggleChecklistItem(itemId: string, key: keyof ItemChecklist) {
+    setChecklists(prev => ({
+      ...prev,
+      [itemId]: { ...prev[itemId], [key]: !prev[itemId]?.[key] },
+    }));
+  }
+
+  // ── allVerified ───────────────────────────────────────────────────────────
+  // FIX 1 ── now checks each item's OWN checklist entry, not one shared object
+
   const allVerified = useMemo(() => {
     return req.items.every(bi => {
       if (bi.serialNumber) {
         return serialResults[bi.itemId] === 'match';
       } else {
-        return checklist.name && checklist.invNo && checklist.inspected;
+        const cl = checklists[bi.itemId];
+        return cl?.name && cl?.invNo && cl?.inspected;
       }
     });
-  }, [req.items, serialResults, checklist]);
+  }, [req.items, serialResults, checklists]);
 
-  // ── Determine if ANY item has a serial number ────────────────────────────
-  const hasAnySerial = req.items.some(bi => !!bi.serialNumber);
+  const hasAnySerial   = req.items.some(bi => !!bi.serialNumber);
   const hasAnyNoSerial = req.items.some(bi => !bi.serialNumber);
 
   // ── Submit ────────────────────────────────────────────────────────────────
+
   async function handleSubmit() {
     setBusy(true); setErr(null);
     try {
@@ -394,8 +440,15 @@ function ReturnModal({ req, inventoryItems, onClose, onConfirm }: {
         verifiedSerialNumbers: Object.entries(serialInputs)
           .filter(([id]) => serialResults[id] === 'match')
           .map(([, val]) => val.trim()),
+        // FIX 1 ── verificationChecklist is true only if ALL no-serial items
+        // had their individual checklist fully completed
         verificationChecklist: hasAnyNoSerial
-          ? (checklist.name && checklist.invNo && checklist.inspected)
+          ? req.items
+              .filter(bi => !bi.serialNumber)
+              .every(bi => {
+                const cl = checklists[bi.itemId];
+                return cl?.name && cl?.invNo && cl?.inspected;
+              })
           : false,
       };
       await onConfirm(cond, notes, returnedBy, photoUrls, verification);
@@ -439,14 +492,19 @@ function ReturnModal({ req, inventoryItems, onClose, onConfirm }: {
                 <p className="text-xs text-blue-700">
                   Physically inspect the item being returned and verify it matches the borrow record below.
                   {hasAnySerial && <> Type the serial number exactly as it appears on the item.</>}
+                  {/* FIX 3 ── also mention checklist requirement when both types exist */}
+                  {hasAnyNoSerial && hasAnySerial && <> Items without a serial number require a checklist confirmation.</>}
                 </p>
               </div>
 
               {/* Per-item verification */}
               {req.items.map(bi => {
-                const inv = inventoryItems.find(i => i.id === bi.itemId);
+                const inv        = inventoryItems.find(i => i.id === bi.itemId);
                 const primaryImg = inv ? resolvePrimaryImage(inv) : null;
-                const result = serialResults[bi.itemId];
+                const result     = serialResults[bi.itemId];
+                // FIX 1 + FIX 2 ── each item reads its own checklist entry
+                const cl         = checklists[bi.itemId] ?? { name: false, invNo: false, inspected: false };
+                const clDone     = cl.name && cl.invNo && cl.inspected;
 
                 return (
                   <div key={bi.itemId} className="border border-gray-200 rounded-xl overflow-hidden">
@@ -468,16 +526,17 @@ function ReturnModal({ req, inventoryItems, onClose, onConfirm }: {
                           {bi.quantity > 1 && ` · Qty: ${bi.quantity}`}
                         </p>
                       </div>
-                      {/* Verified badge */}
+                      {/* Verified badge per item */}
                       {result === 'match' && (
                         <span className="flex items-center gap-1 text-xs font-semibold text-green-700 bg-green-100 px-2.5 py-1 rounded-full flex-shrink-0">
                           <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
                             <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd"/>
                           </svg>
-                          Verified
+                          Serial Verified
                         </span>
                       )}
-                      {result === 'no-serial' && checklist.name && checklist.invNo && checklist.inspected && (
+                      {/* FIX 2 ── each no-serial item shows its own "Checklist Done" badge */}
+                      {result === 'no-serial' && clDone && (
                         <span className="flex items-center gap-1 text-xs font-semibold text-blue-700 bg-blue-100 px-2.5 py-1 rounded-full flex-shrink-0">
                           <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
                             <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd"/>
@@ -491,15 +550,12 @@ function ReturnModal({ req, inventoryItems, onClose, onConfirm }: {
                       {/* Serial number path */}
                       {bi.serialNumber ? (
                         <div className="space-y-2">
-                          {/* Record reference */}
                           <div className="flex items-center justify-between bg-gray-50 rounded-lg px-3 py-2">
                             <span className="text-xs text-gray-500">Serial on record</span>
                             <span className="text-xs font-mono font-semibold text-gray-700 bg-white border border-gray-200 px-2 py-0.5 rounded">
                               {bi.serialNumber}
                             </span>
                           </div>
-
-                          {/* Admin input */}
                           <div>
                             <label className="block text-xs font-medium text-gray-700 mb-1">
                               Serial number on the physical item <span className="text-red-500">*</span>
@@ -515,8 +571,6 @@ function ReturnModal({ req, inventoryItems, onClose, onConfirm }: {
                                 : ''}`}
                             />
                           </div>
-
-                          {/* Result feedback */}
                           {result === 'match' && (
                             <div className="flex items-center gap-2 text-sm font-medium text-green-700">
                               <svg className="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
@@ -545,31 +599,34 @@ function ReturnModal({ req, inventoryItems, onClose, onConfirm }: {
                           )}
                         </div>
                       ) : (
-                        /* No serial number — checklist path */
+                        /* No serial number — per-item checklist path */
+                        /* FIX 2 ── each item renders its own checklist bound to checklists[bi.itemId] */
                         <div className="space-y-2">
                           <p className="text-xs text-gray-500 mb-1">
                             This item has no serial number. Confirm the following before proceeding:
                           </p>
                           {[
-                            { key: 'name' as const,      label: `Item name matches: "${bi.itemName}"` },
-                            { key: 'invNo' as const,     label: `Inventory number matches: "${bi.inventoryNumber || 'N/A'}"` },
+                            { key: 'name'      as const, label: `Item name matches: "${bi.itemName}"` },
+                            { key: 'invNo'     as const, label: `Inventory number matches: "${bi.inventoryNumber || 'N/A'}"` },
                             { key: 'inspected' as const, label: 'I have physically inspected this item' },
                           ].map(({ key, label }) => (
                             <label key={key}
                               className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition
-                                ${checklist[key]
+                                ${cl[key]
                                   ? 'bg-blue-50 border-blue-300'
                                   : 'bg-gray-50 border-gray-200 hover:border-blue-200 hover:bg-blue-50/40'}`}>
-                              <div className={`w-5 h-5 rounded flex items-center justify-center flex-shrink-0 mt-0.5 border-2 transition
-                                ${checklist[key] ? 'bg-blue-600 border-blue-600' : 'border-gray-300 bg-white'}`}
-                                onClick={() => setChecklist(prev => ({ ...prev, [key]: !prev[key] }))}>
-                                {checklist[key] && (
+                              <div
+                                className={`w-5 h-5 rounded flex items-center justify-center flex-shrink-0 mt-0.5 border-2 transition
+                                  ${cl[key] ? 'bg-blue-600 border-blue-600' : 'border-gray-300 bg-white'}`}
+                                onClick={() => toggleChecklistItem(bi.itemId, key)}
+                              >
+                                {cl[key] && (
                                   <svg className="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 20 20">
                                     <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd"/>
                                   </svg>
                                 )}
                               </div>
-                              <span className={`text-sm ${checklist[key] ? 'text-blue-800 font-medium' : 'text-gray-700'}`}>
+                              <span className={`text-sm ${cl[key] ? 'text-blue-800 font-medium' : 'text-gray-700'}`}>
                                 {label}
                               </span>
                             </label>
@@ -588,16 +645,20 @@ function ReturnModal({ req, inventoryItems, onClose, onConfirm }: {
                 onRemove={idx => setVerifyPhotoUrls(prev => prev.filter((_, i) => i !== idx))}
               />
 
-              {/* Not verified warning */}
+              {/* FIX 3 ── warning message covers both serial and checklist when mixed */}
               {!allVerified && (
                 <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex items-start gap-2">
                   <svg className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
                     <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd"/>
                   </svg>
                   <p className="text-xs text-amber-700">
-                    {hasAnySerial
-                      ? 'Enter and confirm the serial number on the physical item to proceed.'
-                      : 'Tick all three checkboxes to confirm you have verified the item.'}
+                    {hasAnySerial && hasAnyNoSerial
+                      // FIX 3 ── mixed borrow: mention both requirements
+                      ? 'Each item needs to be verified — confirm serial numbers for tracked items and complete the checklist for items without a serial number.'
+                      : hasAnySerial
+                        ? 'Enter and confirm the serial number on the physical item to proceed.'
+                        : 'Tick all three checkboxes to confirm you have verified the item.'
+                    }
                   </p>
                 </div>
               )}
@@ -607,6 +668,37 @@ function ReturnModal({ req, inventoryItems, onClose, onConfirm }: {
           {/* ════ STEP 2 — RETURN DETAILS ════ */}
           {step === 2 && (
             <>
+              {/* FIX 7 ── damage photo discard confirmation dialog */}
+              {condSwitchPending && (
+                <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-[70] p-4" role="dialog" aria-modal="true">
+                  <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 text-center">
+                    <div className="w-12 h-12 rounded-full bg-amber-100 flex items-center justify-center mx-auto mb-4">
+                      <svg className="w-6 h-6 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                      </svg>
+                    </div>
+                    <h3 className="text-base font-semibold text-gray-800 mb-1">Discard damage photos?</h3>
+                    <p className="text-sm text-gray-500 mb-5">
+                      You have {photoUrls.length} damage photo{photoUrls.length !== 1 ? 's' : ''} uploaded. Changing the condition to <strong>{condSwitchPending}</strong> will remove {photoUrls.length !== 1 ? 'them' : 'it'}.
+                    </p>
+                    <div className="flex gap-3">
+                      <button
+                        onClick={() => setCondSwitchPending(null)}
+                        className="btn-secondary flex-1"
+                      >
+                        Keep Photos
+                      </button>
+                      <button
+                        onClick={confirmCondSwitch}
+                        className="flex-1 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-semibold transition"
+                      >
+                        Discard & Switch
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {err && (
                 <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">{err}</div>
               )}
@@ -617,9 +709,15 @@ function ReturnModal({ req, inventoryItems, onClose, onConfirm }: {
                   <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd"/>
                 </svg>
                 <div>
-                  <p className="text-sm font-semibold text-green-800">Item verified ✓</p>
+                  <p className="text-sm font-semibold text-green-800">Item{req.items.length > 1 ? 's' : ''} verified ✓</p>
+                  {/* FIX 6 ── accurate summary for mixed serial/no-serial borrows */}
                   <p className="text-xs text-green-600 mt-0.5">
-                    {hasAnySerial ? 'Serial number confirmed.' : 'Checklist verified.'}
+                    {hasAnySerial && hasAnyNoSerial
+                      ? 'Serial numbers confirmed + checklist verified.'
+                      : hasAnySerial
+                        ? 'Serial number confirmed.'
+                        : 'Checklist verified.'
+                    }
                     {verifyPhotoUrls.length > 0 && ` ${verifyPhotoUrls.length} verification photo${verifyPhotoUrls.length !== 1 ? 's' : ''} attached.`}
                   </p>
                 </div>
@@ -630,7 +728,8 @@ function ReturnModal({ req, inventoryItems, onClose, onConfirm }: {
                 <label className="block text-sm font-medium text-gray-700 mb-2">Return Condition</label>
                 <div className="grid grid-cols-3 gap-2">
                   {(['Good', 'Fair', 'Damaged'] as const).map(c => (
-                    <button key={c} type="button" onClick={() => setCond(c)}
+                    <button key={c} type="button"
+                      onClick={() => handleCondChange(c)}
                       className={`py-2.5 px-3 rounded-lg border text-sm font-medium transition
                         ${cond === c
                           ? c === 'Good'    ? 'bg-green-50 border-green-500 text-green-700'
@@ -674,6 +773,7 @@ function ReturnModal({ req, inventoryItems, onClose, onConfirm }: {
                   value={returnedBy}
                   onChange={e => setReturnedBy(e.target.value)}
                   placeholder="Name of person returning the item..."
+                  maxLength={80} // FIX 8
                   className="input-base"
                 />
                 <p className="text-xs text-gray-400 mt-1">
@@ -747,7 +847,6 @@ export default function BorrowedTab({ requests, loading }: BorrowedTabProps) {
   const [page, setPage]           = useState(1);
   const [returning, setReturning] = useState<BorrowRequest | null>(null);
 
-  // Subscribe to inventory so we can resolve item photos + serial numbers in Step 1
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
   useEffect(() => {
     const unsub = subscribeInventory(data => setInventoryItems(data));

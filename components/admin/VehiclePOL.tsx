@@ -1,11 +1,12 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback, ChangeEvent, DragEvent } from 'react';
 import { useAuth } from '@/lib/firebase/AuthContext';
 import { Vehicle, VehiclePOL, POLTransaction } from '@/lib/types/inventory';
 import {
   subscribeVehiclePOL, subscribePOLHistory,
   initVehiclePOL, addPOLFuelType, removePOLFuelType, recordPOLTransaction,
 } from '@/lib/firebase/firestore';
+import { uploadToCloudinary } from '@/lib/cloudinary';
 
 const LOW_PCT = 20;
 
@@ -27,11 +28,226 @@ function fmtDate(s: string) {
   return d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+// ─── Gas Slip Uploader ────────────────────────────────────────────────────────
+// Handles gas slips, delivery advice, receipts, and other dispensing documents.
+
+interface GasSlipUploaderProps {
+  urls: string[];
+  onAdd: (url: string) => void;
+  onRemove: (index: number) => void;
+  required?: boolean;
+}
+
+function GasSlipUploader({ urls, onAdd, onRemove, required }: GasSlipUploaderProps) {
+  const [uploading,  setUploading]  = useState(false);
+  const [progress,   setProgress]   = useState(0);
+  const [error,      setError]      = useState<string | null>(null);
+  const [dragOver,   setDragOver]   = useState(false);
+  const [lightbox,   setLightbox]   = useState<string | null>(null);
+  const fileInputRef                = useRef<HTMLInputElement>(null);
+
+  const handleFile = useCallback(async (file: File) => {
+    setError(null);
+    setUploading(true);
+    setProgress(0);
+    try {
+      const result = await uploadToCloudinary(file, 'receipts', (p) => setProgress(p));
+      onAdd(result.url);
+    } catch (err: any) {
+      setError(err?.message || 'Upload failed. Please try again.');
+    } finally {
+      setUploading(false);
+      setProgress(0);
+    }
+  }, [onAdd]);
+
+  function onInputChange(e: ChangeEvent<HTMLInputElement>) {
+    Array.from(e.target.files || []).forEach(f => handleFile(f));
+    e.target.value = '';
+  }
+
+  function onDrop(e: DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    setDragOver(false);
+    Array.from(e.dataTransfer.files || []).forEach(f => handleFile(f));
+  }
+
+  return (
+    <div>
+      {/* Label */}
+      <label className="block text-xs font-medium text-gray-700 mb-1.5">
+        Gas slips / delivery documents
+        {required ? (
+          <span className="text-red-500 font-medium ml-2">* required for dispense</span>
+        ) : (
+          <span className="text-gray-400 font-normal ml-1">(optional — multiple allowed)</span>
+        )}
+      </label>
+
+      {/* Document type hints */}
+      <div className="flex flex-wrap gap-1.5 mb-2.5">
+        {['Gas slip', 'Delivery advice', 'DA number', 'Receipt', 'Purchase order'].map(tag => (
+          <span key={tag}
+            className="inline-flex items-center px-2 py-0.5 rounded-full bg-blue-50 text-blue-600 text-xs font-medium border border-blue-100">
+            {tag}
+          </span>
+        ))}
+      </div>
+
+      {/* Uploaded thumbnails */}
+      {urls.length > 0 && (
+        <div className="grid grid-cols-4 gap-2 mb-3">
+          {urls.map((url, i) => (
+            <div key={i} className="relative group rounded-xl overflow-hidden bg-gray-100 aspect-square">
+              <img
+                src={url}
+                alt={`Document ${i + 1}`}
+                className="w-full h-full object-cover cursor-pointer"
+                onClick={() => setLightbox(url)}
+              />
+              {/* Hover overlay */}
+              <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition flex items-center justify-center gap-1 opacity-0 group-hover:opacity-100">
+                <button
+                  type="button"
+                  onClick={() => setLightbox(url)}
+                  className="p-1.5 bg-white rounded-lg hover:bg-gray-100 transition"
+                  title="View"
+                >
+                  <svg className="w-3.5 h-3.5 text-gray-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                      d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                      d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onRemove(i)}
+                  className="p-1.5 bg-red-600 rounded-lg hover:bg-red-700 transition"
+                  title="Remove"
+                >
+                  <svg className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/>
+                  </svg>
+                </button>
+              </div>
+              {/* Doc index badge */}
+              <div className="absolute bottom-1 left-1 bg-black/50 text-white text-xs px-1.5 py-0.5 rounded font-mono">
+                #{i + 1}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Drop zone */}
+      <div
+        onDrop={onDrop}
+        onDragOver={e => { e.preventDefault(); setDragOver(true); }}
+        onDragLeave={() => setDragOver(false)}
+        onClick={() => !uploading && fileInputRef.current?.click()}
+        role="button"
+        aria-label="Upload gas slip or document"
+        tabIndex={0}
+        onKeyDown={e => e.key === 'Enter' && fileInputRef.current?.click()}
+        className={`relative border-2 border-dashed rounded-xl transition cursor-pointer p-3
+          ${dragOver
+            ? 'border-blue-500 bg-blue-50'
+            : uploading
+            ? 'border-gray-300 bg-gray-50 cursor-not-allowed'
+            : 'border-gray-300 bg-gray-50 hover:border-blue-400 hover:bg-blue-50/40'}`}
+      >
+        {uploading ? (
+          <div className="flex flex-col items-center gap-2 py-1">
+            <Spinner />
+            <div className="w-full max-w-[140px]">
+              <div className="h-1.5 bg-gray-200 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-blue-600 rounded-full transition-all duration-200"
+                  style={{ width: `${progress}%` }}
+                />
+              </div>
+              <p className="text-xs text-gray-500 text-center mt-1">Uploading {progress}%…</p>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center gap-3">
+            {/* Document icon */}
+            <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0
+              ${dragOver ? 'bg-blue-100' : 'bg-gray-100'}`}>
+              <svg className={`w-4 h-4 ${dragOver ? 'text-blue-500' : 'text-gray-400'}`}
+                fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
+                  d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+              </svg>
+            </div>
+            <div>
+              <p className="text-xs font-medium text-gray-600">
+                <span className="text-blue-600">Click to attach</span> or drag & drop
+              </p>
+              <p className="text-xs text-gray-400">Gas slips, DA, receipts — JPEG, PNG, PDF</p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,application/pdf"
+        multiple
+        className="hidden"
+        onChange={onInputChange}
+        disabled={uploading}
+      />
+
+      {error && (
+        <div className="mt-2 flex items-center gap-1.5 text-xs text-red-600">
+          <svg className="w-3.5 h-3.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+            <path fillRule="evenodd"
+              d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z"
+              clipRule="evenodd"/>
+          </svg>
+          {error}
+        </div>
+      )}
+
+      {/* Lightbox */}
+      {lightbox && (
+        <div
+          className="fixed inset-0 bg-black/80 flex items-center justify-center z-[60] p-4 cursor-zoom-out"
+          onClick={() => setLightbox(null)}
+        >
+          <div className="relative max-w-2xl w-full" onClick={e => e.stopPropagation()}>
+            <img
+              src={lightbox}
+              alt="Document"
+              className="w-full max-h-[80vh] object-contain rounded-xl shadow-2xl"
+            />
+            <button
+              onClick={() => setLightbox(null)}
+              className="absolute top-3 right-3 w-8 h-8 bg-black/50 hover:bg-black/70 rounded-full flex items-center justify-center transition"
+            >
+              <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Props ────────────────────────────────────────────────────────────────────
+
 interface Props {
   vehicles:          Vehicle[];
   loading:           boolean;
   initialVehicleId?: string | null;
 }
+
+// ─── Main Component ───────────────────────────────────────────────────────────
 
 export default function VehiclePOLComponent({ vehicles, loading, initialVehicleId }: Props) {
   const { user } = useAuth();
@@ -44,16 +260,19 @@ export default function VehiclePOLComponent({ vehicles, loading, initialVehicleI
   const [history,    setHistory]    = useState<POLTransaction[]>([]);
   const [polLoading, setPolLoading] = useState(true);
 
-  // Transaction form
-  const [txFuel,   setTxFuel]   = useState('');
-  const [txLiters, setTxLiters] = useState('');
-  const [txType,   setTxType]   = useState<'add' | 'dispense'>('dispense');
-  const [txNote,   setTxNote]   = useState('');
-  const [txBusy,   setTxBusy]   = useState(false);
-  const [txErr,    setTxErr]    = useState<string | null>(null);
-  const [txOk,     setTxOk]     = useState(false);
+  // ── Transaction form ──────────────────────────────────────────────────────
+  const [txFuel,    setTxFuel]    = useState('');
+  const [txLiters,  setTxLiters]  = useState('');
+  const [txType,    setTxType]    = useState<'add' | 'dispense'>('dispense');
+  const [txNote,    setTxNote]    = useState('');
+  const [txDaNo,    setTxDaNo]    = useState('');     // Delivery Advice number
+  const [txSlipNo,  setTxSlipNo]  = useState('');     // Gas slip number
+  const [txDocUrls, setTxDocUrls] = useState<string[]>([]); // Uploaded document URLs
+  const [txBusy,    setTxBusy]    = useState(false);
+  const [txErr,     setTxErr]     = useState<string | null>(null);
+  const [txOk,      setTxOk]      = useState(false);
 
-  // Add fuel type form
+  // ── Add fuel type form ────────────────────────────────────────────────────
   const [newFuelName,   setNewFuelName]   = useState('');
   const [newFuelLiters, setNewFuelLiters] = useState('');
   const [addFuelBusy,   setAddFuelBusy]   = useState(false);
@@ -62,12 +281,12 @@ export default function VehiclePOLComponent({ vehicles, loading, initialVehicleI
   const [delFuelName,   setDelFuelName]   = useState<string | null>(null);
   const [delFuelBusy,   setDelFuelBusy]   = useState(false);
 
-  // Sync initialVehicleId when navigated from expanded card
+  // ── Sync initialVehicleId ─────────────────────────────────────────────────
   useEffect(() => {
     if (initialVehicleId) setSelectedVId(initialVehicleId);
   }, [initialVehicleId]);
 
-  // Subscribe to POL doc + history
+  // ── Subscribe to POL doc + history ────────────────────────────────────────
   useEffect(() => {
     if (!selectedVId) {
       setPolData(null);
@@ -76,10 +295,7 @@ export default function VehiclePOLComponent({ vehicles, loading, initialVehicleI
       return;
     }
     setPolLoading(true);
-
-    // Ensure the POL doc exists
     initVehiclePOL(selectedVId).catch(() => {});
-
     const u1 = subscribeVehiclePOL(selectedVId, data => {
       setPolData(data);
       setPolLoading(false);
@@ -88,7 +304,7 @@ export default function VehiclePOLComponent({ vehicles, loading, initialVehicleI
     return () => { u1(); u2(); };
   }, [selectedVId]);
 
-  // Auto-select first fuel type when polData changes
+  // ── Auto-select first fuel type ───────────────────────────────────────────
   useEffect(() => {
     const keys = Object.keys(polData?.fuels ?? {});
     if (keys.length > 0 && !keys.includes(txFuel)) setTxFuel(keys[0]);
@@ -98,34 +314,72 @@ export default function VehiclePOLComponent({ vehicles, loading, initialVehicleI
   const selectedVehicle = vehicles.find(v => v.id === selectedVId) ?? null;
   const fuelKeys        = Object.keys(polData?.fuels ?? {});
   const lowFuels        = fuelKeys.filter(k => {
-    const f = polData!.fuels[k];
+    if (!polData) return false;
+    const f = polData.fuels[k];
     return pct(f.balance, f.allocation) <= LOW_PCT;
   });
 
+  // ── Reset dispense-only fields when switching to top-up ──────────────────
+  function handleTxTypeChange(val: 'add' | 'dispense') {
+    setTxType(val);
+    if (val === 'add') {
+      setTxDaNo('');
+      setTxSlipNo('');
+      setTxDocUrls([]);
+    }
+  }
+
+  // ── Submit transaction ────────────────────────────────────────────────────
   async function handleTransaction() {
     if (!selectedVId || !polData || !txFuel) return;
     const liters = parseFloat(txLiters);
     if (!liters || liters <= 0) { setTxErr('Enter a valid number of litres.'); return; }
+
+    // Guard: prevent over-dispensing
+    if (txType === 'dispense') {
+      const balance = polData.fuels[txFuel]?.balance ?? 0;
+      if (liters > balance) {
+        setTxErr(`Cannot dispense ${liters} L — only ${balance.toLocaleString()} L remaining.`);
+        return;
+      }
+    }
+
     setTxBusy(true); setTxErr(null);
     try {
       await recordPOLTransaction(
-        selectedVId, selectedVehicle?.name ?? selectedVId,
-        txType, txFuel, liters, txNote, polData, adminName
+        selectedVId,
+        selectedVehicle?.name ?? selectedVId,
+        txType,
+        txFuel,
+        liters,
+        txNote,
+        polData,
+        adminName,
+        txSlipNo,
+        txDocUrls,
       );
-      setTxLiters(''); setTxNote(''); setTxOk(true);
+      setTxLiters('');
+      setTxNote('');
+      setTxDaNo('');
+      setTxSlipNo('');
+      setTxDocUrls([]);
+      setTxOk(true);
       setTimeout(() => setTxOk(false), 3000);
     } catch (e: any) {
       setTxErr(e.message || 'Failed. Please try again.');
-    } finally { setTxBusy(false); }
+    } finally {
+      setTxBusy(false);
+    }
   }
 
+  // ── Add fuel type ─────────────────────────────────────────────────────────
   async function handleAddFuel() {
     if (!selectedVId) return;
     const name   = newFuelName.trim();
     const liters = parseFloat(newFuelLiters);
-    if (!name)              { setAddFuelErr('Enter a fuel type name.'); return; }
+    if (!name)                   { setAddFuelErr('Enter a fuel type name.'); return; }
     if (fuelKeys.includes(name)) { setAddFuelErr(`"${name}" already exists.`); return; }
-    if (!liters || liters <= 0) { setAddFuelErr('Enter a starting allocation.'); return; }
+    if (!liters || liters <= 0)  { setAddFuelErr('Enter a starting allocation.'); return; }
     setAddFuelBusy(true); setAddFuelErr(null);
     try {
       await addPOLFuelType(
@@ -135,9 +389,12 @@ export default function VehiclePOLComponent({ vehicles, loading, initialVehicleI
       setTimeout(() => setAddFuelOk(false), 3000);
     } catch {
       setAddFuelErr('Failed to add fuel type. Please try again.');
-    } finally { setAddFuelBusy(false); }
+    } finally {
+      setAddFuelBusy(false);
+    }
   }
 
+  // ── Remove fuel type ──────────────────────────────────────────────────────
   async function handleRemoveFuel(fuelName: string) {
     if (!selectedVId) return;
     setDelFuelBusy(true);
@@ -150,9 +407,11 @@ export default function VehiclePOLComponent({ vehicles, loading, initialVehicleI
     finally { setDelFuelBusy(false); }
   }
 
+  // ─── Render ───────────────────────────────────────────────────────────────
+
   if (loading) return (
     <div className="flex items-center justify-center h-40 gap-2 text-gray-400">
-      <Spinner/><span className="text-sm">Loading vehicles...</span>
+      <Spinner/><span className="text-sm">Loading vehicles…</span>
     </div>
   );
 
@@ -172,7 +431,8 @@ export default function VehiclePOLComponent({ vehicles, loading, initialVehicleI
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 text-center">
             <div className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center mx-auto mb-4">
               <svg className="w-6 h-6 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                  d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
               </svg>
             </div>
             <h3 className="text-lg font-semibold text-gray-800 mb-1">Remove fuel type?</h3>
@@ -210,7 +470,7 @@ export default function VehiclePOLComponent({ vehicles, loading, initialVehicleI
 
       {polLoading ? (
         <div className="flex items-center justify-center h-24 gap-2 text-gray-400">
-          <Spinner/><span className="text-sm">Loading POL data...</span>
+          <Spinner/><span className="text-sm">Loading POL data…</span>
         </div>
       ) : (
         <>
@@ -218,7 +478,9 @@ export default function VehiclePOLComponent({ vehicles, loading, initialVehicleI
           {lowFuels.length > 0 && (
             <div className="bg-amber-50 border border-amber-200 rounded-xl px-5 py-4 flex items-center gap-3">
               <svg className="w-5 h-5 text-amber-600 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd"/>
+                <path fillRule="evenodd"
+                  d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z"
+                  clipRule="evenodd"/>
               </svg>
               <p className="text-sm font-semibold text-amber-800">
                 {lowFuels.join(' and ')} {lowFuels.length === 1 ? 'is' : 'are'} running low (below {LOW_PCT}%)
@@ -231,7 +493,8 @@ export default function VehiclePOLComponent({ vehicles, loading, initialVehicleI
             <div className="card p-10 text-center">
               <div className="w-14 h-14 bg-gray-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
                 <svg className="w-7 h-7 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
+                    d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/>
                 </svg>
               </div>
               <p className="text-gray-600 font-medium mb-1">No fuel types set up</p>
@@ -240,7 +503,7 @@ export default function VehiclePOLComponent({ vehicles, loading, initialVehicleI
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-3 gap-4">
+            <div className={`grid gap-4 ${fuelKeys.length === 1 ? 'grid-cols-1' : fuelKeys.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
               {fuelKeys.map(k => {
                 const f   = polData!.fuels[k];
                 const p   = pct(f.balance, f.allocation);
@@ -293,10 +556,17 @@ export default function VehiclePOLComponent({ vehicles, loading, initialVehicleI
           {/* ── Action + Manage grid ── */}
           <div className="grid grid-cols-2 gap-4">
 
-            {/* Dispense / top up form */}
+            {/* ── Dispense / top up form ── */}
             <div className="card p-5">
-              <h3 className="text-sm font-semibold text-gray-800 mb-1">Dispense or top up</h3>
-              <p className="text-xs text-gray-400 mb-4">Record fuel used from allocation, or add a refill.</p>
+              <h3 className="text-sm font-semibold text-gray-800 mb-1">
+                {txType === 'dispense' ? 'Dispense fuel' : 'Top up allocation'}
+              </h3>
+              <p className="text-xs text-gray-400 mb-4">
+                {txType === 'dispense'
+                  ? 'Record fuel drawn from allocation. Attach gas slips or delivery documents.'
+                  : 'Add a government allocation refill for this quarter.'}
+              </p>
+
               {fuelKeys.length === 0 ? (
                 <p className="text-sm text-gray-400 italic">Add a fuel type first.</p>
               ) : (
@@ -306,9 +576,11 @@ export default function VehiclePOLComponent({ vehicles, loading, initialVehicleI
                   )}
                   {txOk && (
                     <div className="p-3 bg-green-50 border border-green-200 rounded-lg text-xs text-green-700 font-medium">
-                      Transaction recorded.
+                      Transaction recorded successfully.
                     </div>
                   )}
+
+                  {/* Fuel type */}
                   <div>
                     <label className="block text-xs font-medium text-gray-700 mb-1">Fuel type</label>
                     <select value={txFuel} onChange={e => setTxFuel(e.target.value)} className="input-base bg-white">
@@ -319,6 +591,8 @@ export default function VehiclePOLComponent({ vehicles, loading, initialVehicleI
                       ))}
                     </select>
                   </div>
+
+                  {/* Litres + Action */}
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-medium text-gray-700 mb-1">Litres</label>
@@ -332,7 +606,7 @@ export default function VehiclePOLComponent({ vehicles, loading, initialVehicleI
                       <label className="block text-xs font-medium text-gray-700 mb-1">Action</label>
                       <select
                         value={txType}
-                        onChange={e => setTxType(e.target.value as 'add' | 'dispense')}
+                        onChange={e => handleTxTypeChange(e.target.value as 'add' | 'dispense')}
                         className="input-base bg-white"
                       >
                         <option value="dispense">Dispense</option>
@@ -340,28 +614,76 @@ export default function VehiclePOLComponent({ vehicles, loading, initialVehicleI
                       </select>
                     </div>
                   </div>
+
+                  {/* ── Dispense-only fields ── */}
+                  {txType === 'dispense' && (
+                    <>
+                      {/* DA number + Slip number */}
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">
+                            DA number
+                            <span className="text-gray-400 font-normal ml-1">(optional)</span>
+                          </label>
+                          <input
+                            type="text"
+                            value={txDaNo}
+                            onChange={e => setTxDaNo(e.target.value)}
+                            placeholder="e.g. DA-2024-001"
+                            className="input-base font-mono text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">
+                            Slip number
+                            <span className="text-gray-400 font-normal ml-1">(optional)</span>
+                          </label>
+                          <input
+                            type="text"
+                            value={txSlipNo}
+                            onChange={e => setTxSlipNo(e.target.value)}
+                            placeholder="e.g. GS-0042"
+                            className="input-base font-mono text-xs"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Document upload */}
+                      <GasSlipUploader
+                        urls={txDocUrls}
+                        onAdd={url => setTxDocUrls(prev => [...prev, url])}
+                        onRemove={idx => setTxDocUrls(prev => prev.filter((_, i) => i !== idx))}
+                        required={txType === 'dispense'}
+                      />
+                    </>
+                  )}
+
+                  {/* Note */}
                   <div>
                     <label className="block text-xs font-medium text-gray-700 mb-1">
                       Note <span className="text-gray-400 font-normal">(optional)</span>
                     </label>
                     <textarea
                       value={txNote} onChange={e => setTxNote(e.target.value)} rows={2}
-                      placeholder="e.g. Mission to Davao, Monthly refill…"
+                      placeholder={txType === 'dispense'
+                        ? 'e.g. Mission to Davao, routine patrol…'
+                        : 'e.g. Q2 2024 government allocation — Petron Buhangin'}
                       className="input-base resize-none"
                     />
                   </div>
+
                   <button
                     onClick={handleTransaction}
                     disabled={txBusy || !txFuel || !txLiters}
                     className="btn-primary w-full py-2.5"
                   >
-                    {txBusy ? <><Spinner sm/> Saving...</> : 'Confirm'}
+                    {txBusy ? <><Spinner sm/> Saving…</> : 'Confirm'}
                   </button>
                 </div>
               )}
             </div>
 
-            {/* Manage fuel types */}
+            {/* ── Manage fuel types ── */}
             <div className="card p-5">
               <h3 className="text-sm font-semibold text-gray-800 mb-1">Manage fuel types</h3>
               <p className="text-xs text-gray-400 mb-4">Add or remove fuel types for {selectedVehicle?.name}.</p>
@@ -420,7 +742,7 @@ export default function VehiclePOLComponent({ vehicles, loading, initialVehicleI
                   disabled={addFuelBusy || !newFuelName.trim() || !newFuelLiters}
                   className="btn-secondary w-full py-2.5"
                 >
-                  {addFuelBusy ? <><Spinner sm/> Adding...</> : '+ Add fuel type'}
+                  {addFuelBusy ? <><Spinner sm/> Adding…</> : '+ Add fuel type'}
                 </button>
               </div>
             </div>
@@ -435,8 +757,13 @@ export default function VehiclePOLComponent({ vehicles, loading, initialVehicleI
               <div className="divide-y divide-gray-50">
                 {history.map(h => {
                   const isAdd = h.type === 'add';
+                  const docUrls: string[] = (h as any).documentUrls ?? [];
+                  const daNumber: string  = (h as any).daNumber ?? '';
+                  const slipNumber: string = (h as any).slipNumber ?? '';
+
                   return (
                     <div key={h.id} className="flex items-start gap-3 px-6 py-4">
+                      {/* Icon */}
                       <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0
                         ${isAdd ? 'bg-green-100' : 'bg-red-100'}`}>
                         <svg
@@ -447,13 +774,57 @@ export default function VehiclePOLComponent({ vehicles, loading, initialVehicleI
                             d={isAdd ? 'M12 4v16m8-8H4' : 'M20 12H4'}/>
                         </svg>
                       </div>
+
+                      {/* Main info */}
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-gray-800">
                           {h.fuel} — {isAdd ? 'Allocation added' : 'Fuel dispensed'}
                         </p>
                         <p className="text-xs text-gray-400 mt-0.5 truncate">{h.note || 'No note'}</p>
-                        <p className="text-xs text-gray-300 mt-0.5">{fmtDate(h.date)}</p>
+
+                        {/* DA / slip numbers */}
+                        {(daNumber || slipNumber) && (
+                          <div className="flex gap-2 mt-1 flex-wrap">
+                            {daNumber && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-xs font-mono">
+                                DA {daNumber}
+                              </span>
+                            )}
+                            {slipNumber && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-gray-100 text-gray-600 text-xs font-mono">
+                                Slip {slipNumber}
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Document thumbnails */}
+                        {docUrls.length > 0 && (
+                          <div className="flex gap-1.5 mt-2 flex-wrap">
+                            {docUrls.slice(0, 4).map((url, idx) => (
+                              <a
+                                key={idx}
+                                href={url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="w-9 h-9 rounded-lg overflow-hidden ring-1 ring-gray-200 hover:ring-blue-400 transition block"
+                                title={`Document ${idx + 1}`}
+                              >
+                                <img src={url} alt={`Doc ${idx + 1}`} className="w-full h-full object-cover"/>
+                              </a>
+                            ))}
+                            {docUrls.length > 4 && (
+                              <span className="w-9 h-9 rounded-lg bg-gray-100 flex items-center justify-center text-xs font-medium text-gray-500 ring-1 ring-gray-200">
+                                +{docUrls.length - 4}
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        <p className="text-xs text-gray-300 mt-1">{fmtDate(h.date)}</p>
                       </div>
+
+                      {/* Amount */}
                       <div className="text-right flex-shrink-0">
                         <p className={`text-sm font-semibold ${isAdd ? 'text-green-600' : 'text-red-500'}`}>
                           {isAdd ? '+' : '−'}{h.liters.toLocaleString()} L
