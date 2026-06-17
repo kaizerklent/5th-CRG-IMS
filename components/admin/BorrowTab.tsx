@@ -116,15 +116,7 @@ function ItemImageCarousel({ urls }: { urls: string[] }) {
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-1.5 justify-center">
-          {urls.map((_, i) => (
-            <button key={i} onClick={() => setIdx(i)}
-              className={`rounded-full transition-all duration-200 ${i === idx ? 'w-3.5 h-2 bg-purple-600' : 'w-2 h-2 bg-gray-300 hover:bg-purple-400'}`}/>
-          ))}
-        </div>
       </div>
-
-      {/* FIX 1 ── Use shared ImageLightbox instead of duplicated CarouselLightbox */}
       {lightboxOpen && (
         <ImageLightbox urls={urls} startIndex={idx} onClose={() => setLightboxOpen(false)}/>
       )}
@@ -138,18 +130,14 @@ interface ItemRowProps {
   item:       InventoryItem;
   isSelected: boolean;
   onToggle:   () => void;
-  quantity:   number;
-  onSetQty:   (qty: number) => void;
-  // FIX 2 ── pass live item so qty cap stays accurate even after stock changes
   liveItem:   InventoryItem;
 }
 
-function ItemRow({ item, isSelected, onToggle, quantity, onSetQty, liveItem }: ItemRowProps) {
+function ItemRow({ item, isSelected, onToggle, liveItem }: ItemRowProps) {
   const [expanded, setExpanded] = useState(false);
   const imgs       = resolveImages(item);
   const primaryImg = imgs[0] ?? null;
 
-  // FIX 3 ── collapse when deselected so empty panel doesn't linger
   useEffect(() => {
     if (!isSelected) setExpanded(false);
   }, [isSelected]);
@@ -187,7 +175,6 @@ function ItemRow({ item, isSelected, onToggle, quantity, onSetQty, liveItem }: I
         <div className="flex-1 min-w-0 cursor-pointer" onClick={onToggle}>
           <div className="flex items-center gap-1.5 flex-wrap">
             <p className="text-sm font-medium text-gray-800 truncate">{item.name}</p>
-            {/* FIX 4 ── Consumable badge so admin can distinguish from bulk items */}
             {item.isConsumable && (
               <span className="text-xs bg-amber-100 text-amber-700 font-semibold px-1.5 py-0.5 rounded-full flex-shrink-0">
                 Consumable
@@ -198,7 +185,6 @@ function ItemRow({ item, isSelected, onToggle, quantity, onSetQty, liveItem }: I
         </div>
 
         <div className="text-right flex-shrink-0 mr-1">
-          {/* FIX 4 (continued) ── show qty label for both bulk AND consumable */}
           {!item.isUnique && (
             <p className="text-xs text-gray-500 mb-0.5">
               {item.isConsumable ? 'Stock:' : 'Qty:'} {item.quantity}
@@ -221,7 +207,7 @@ function ItemRow({ item, isSelected, onToggle, quantity, onSetQty, liveItem }: I
         </button>
       </div>
 
-      {/* ── Expanded detail panel ── */}
+      {/* ── Expanded detail panel (details only, no qty control here) ── */}
       {expanded && (
         <div className="px-5 pb-5 pt-1 border-t border-gray-100 space-y-4 bg-white">
           {imgs.length > 0 && (
@@ -237,7 +223,6 @@ function ItemRow({ item, isSelected, onToggle, quantity, onSetQty, liveItem }: I
             <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Item Details</p>
             <div className="grid grid-cols-2 gap-2">
               <DetailField label="Category"       value={item.category}/>
-              {/* FIX 4 (continued) ── show correct asset type including consumable */}
               <DetailField
                 label="Asset Type"
                 value={item.isConsumable ? 'Consumable' : item.isUnique ? 'Unique Asset' : 'Bulk Item'}
@@ -258,21 +243,19 @@ function ItemRow({ item, isSelected, onToggle, quantity, onSetQty, liveItem }: I
                   <p className="text-sm text-gray-800">{item.notes}</p>
                 </div>
               )}
-              {/* FIX 4 (continued) ── consumable warning in detail panel */}
               {item.isConsumable && (
                 <div className="col-span-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2.5 flex items-start gap-2">
                   <svg className="w-3.5 h-3.5 text-amber-600 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
                     <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd"/>
                   </svg>
                   <p className="text-xs text-amber-700">
-                    <strong>Consumable item</strong> — borrowing will permanently reduce the stock count. Items are not restored on return.
+                    <strong>Consumable item</strong> — borrowing will permanently reduce the stock count.
                   </p>
                 </div>
               )}
             </div>
           </div>
 
-          {/* FIX 1 (continued) ── Use shared PropertySticker */}
           <div>
             <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Property Sticker</p>
             <PropertySticker
@@ -300,44 +283,16 @@ function ItemRow({ item, isSelected, onToggle, quantity, onSetQty, liveItem }: I
             </button>
           </div>
 
-          {/* ── Quantity + select action — only ONE place (expanded panel) ── */}
-          {/* FIX 5 ── qty control lives here only; removed from summary strip */}
-          <div className="flex items-center gap-3 pt-1">
-            {isSelected && !item.isUnique && (
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-gray-600 font-medium">Qty:</span>
-                <button
-                  type="button"
-                  onClick={() => onSetQty(quantity - 1)}
-                  disabled={quantity <= 1}
-                  className="w-7 h-7 rounded-lg border border-gray-200 text-gray-600 text-sm flex items-center justify-center hover:bg-gray-50 transition disabled:opacity-40"
-                >
-                  −
-                </button>
-                <span className="text-sm font-semibold w-6 text-center">{quantity}</span>
-                <button
-                  type="button"
-                  // FIX 2 ── cap against live item qty, not the stale selection snapshot
-                  onClick={() => onSetQty(quantity + 1)}
-                  disabled={quantity >= liveItem.quantity}
-                  className="w-7 h-7 rounded-lg border border-gray-200 text-gray-600 text-sm flex items-center justify-center hover:bg-gray-50 transition disabled:opacity-40"
-                >
-                  +
-                </button>
-                <span className="text-xs text-gray-400">/ {liveItem.quantity} available</span>
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={onToggle}
-              className={`flex-1 py-2 rounded-xl text-sm font-medium transition border
-                ${isSelected
-                  ? 'bg-purple-50 border-purple-300 text-purple-700 hover:bg-purple-100'
-                  : 'bg-purple-600 border-purple-600 text-white hover:bg-purple-700'}`}
-            >
-              {isSelected ? 'Remove from selection' : 'Add to borrow list'}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onToggle}
+            className={`w-full py-2 rounded-xl text-sm font-medium transition border
+              ${isSelected
+                ? 'bg-purple-50 border-purple-300 text-purple-700 hover:bg-purple-100'
+                : 'bg-purple-600 border-purple-600 text-white hover:bg-purple-700'}`}
+          >
+            {isSelected ? 'Remove from selection' : 'Add to borrow list'}
+          </button>
         </div>
       )}
     </div>
@@ -345,7 +300,6 @@ function ItemRow({ item, isSelected, onToggle, quantity, onSetQty, liveItem }: I
 }
 
 // ─── Removed item toast ───────────────────────────────────────────────────────
-// FIX 6 ── notify the admin when a selected item gets removed due to going unavailable
 
 interface RemovedToast {
   id:   string;
@@ -358,7 +312,7 @@ function RemovedItemToast({ items, onDismiss }: { items: RemovedToast[]; onDismi
     <div className="fixed bottom-6 right-6 z-50 flex flex-col gap-2 pointer-events-none">
       {items.map(t => (
         <div key={t.id}
-          className="flex items-center gap-3 bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 shadow-lg pointer-events-auto max-w-sm animate-in slide-in-from-right">
+          className="flex items-center gap-3 bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 shadow-lg pointer-events-auto max-w-sm">
           <svg className="w-4 h-4 text-amber-600 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
             <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd"/>
           </svg>
@@ -372,6 +326,128 @@ function RemovedItemToast({ items, onDismiss }: { items: RemovedToast[]; onDismi
           </button>
         </div>
       ))}
+    </div>
+  );
+}
+
+// ─── Selected Items + Quantity Panel (inside borrower form) ───────────────────
+
+interface SelectedItemsPanelProps {
+  selected:   SelectedBorrowItem[];
+  liveItems:  InventoryItem[];
+  onSetQty:   (itemId: string, qty: number) => void;
+  onRemove:   (item: InventoryItem) => void;
+}
+
+function SelectedItemsPanel({ selected, liveItems, onSetQty, onRemove }: SelectedItemsPanelProps) {
+  if (selected.length === 0) return null;
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-semibold text-gray-700 flex items-center gap-2">
+          <span className="w-5 h-5 rounded-full bg-purple-600 text-white text-xs flex items-center justify-center font-bold">
+            {selected.length}
+          </span>
+          Item{selected.length !== 1 ? 's' : ''} selected
+        </p>
+        <p className="text-xs text-gray-400">Set quantity below</p>
+      </div>
+
+      <div className="border border-purple-100 rounded-xl overflow-hidden bg-white">
+        {selected.map((s, idx) => {
+          const live        = liveItems.find(i => i.id === s.item.id);
+          const maxQty      = live?.quantity ?? s.item.quantity;
+          const primaryImg  = resolvePrimaryImage(s.item);
+          const isLast      = idx === selected.length - 1;
+
+          return (
+            <div
+              key={s.item.id}
+              className={`flex items-center gap-3 px-4 py-3 ${!isLast ? 'border-b border-purple-50' : ''} bg-purple-50/40`}
+            >
+              {/* Thumbnail */}
+              <div className="w-9 h-9 rounded-lg bg-gray-100 flex items-center justify-center flex-shrink-0 overflow-hidden">
+                {primaryImg
+                  ? <img src={primaryImg} alt={s.item.name} className="w-full h-full object-cover"/>
+                  : <svg className="w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
+                    </svg>
+                }
+              </div>
+
+              {/* Name + badges */}
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-gray-800 truncate">{s.item.name}</p>
+                <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                  {s.item.isConsumable && (
+                    <span className="text-xs bg-amber-100 text-amber-700 font-semibold px-1.5 py-0.5 rounded-full">
+                      Consumable
+                    </span>
+                  )}
+                  {!s.item.isUnique && (
+                    <span className="text-xs text-gray-400">
+                      {maxQty} available
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Quantity control — stepper for bulk/consumable, badge for unique */}
+              {s.item.isUnique ? (
+                <span className="text-xs font-semibold text-purple-700 bg-purple-100 px-2.5 py-1 rounded-full flex-shrink-0">
+                  Unique × 1
+                </span>
+              ) : (
+                <div className="flex items-center gap-1.5 flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onSetQty(s.item.id, s.quantity - 1)}
+                    disabled={s.quantity <= 1}
+                    className="w-7 h-7 rounded-lg border border-gray-200 bg-white text-gray-600 flex items-center justify-center hover:bg-gray-50 hover:border-gray-300 transition disabled:opacity-30 disabled:cursor-not-allowed text-base font-medium"
+                    aria-label="Decrease quantity"
+                  >
+                    −
+                  </button>
+                  <input
+                    type="number"
+                    min={1}
+                    max={maxQty}
+                    value={s.quantity}
+                    onChange={e => {
+                      const v = parseInt(e.target.value);
+                      if (!isNaN(v)) onSetQty(s.item.id, v);
+                    }}
+                    className="w-10 h-7 text-center text-sm font-semibold text-gray-800 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-400 focus:border-transparent bg-white"
+                    aria-label={`Quantity for ${s.item.name}`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => onSetQty(s.item.id, s.quantity + 1)}
+                    disabled={s.quantity >= maxQty}
+                    className="w-7 h-7 rounded-lg border border-gray-200 bg-white text-gray-600 flex items-center justify-center hover:bg-gray-50 hover:border-gray-300 transition disabled:opacity-30 disabled:cursor-not-allowed text-base font-medium"
+                    aria-label="Increase quantity"
+                  >
+                    +
+                  </button>
+                </div>
+              )}
+
+              {/* Remove */}
+              <button
+                type="button"
+                onClick={() => onRemove(s.item)}
+                aria-label={`Remove ${s.item.name}`}
+                className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-300 hover:text-red-500 hover:bg-red-50 transition flex-shrink-0"
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+              </button>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -393,8 +469,6 @@ export default function BorrowTab({ items, loadingItems, categories }: BorrowTab
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess]       = useState(false);
   const [error, setError]           = useState<string | null>(null);
-
-  // FIX 6 ── track removed items for toast notifications
   const [removedToasts, setRemovedToasts] = useState<RemovedToast[]>([]);
 
   // ── Default return date ───────────────────────────────────────────────────
@@ -405,9 +479,6 @@ export default function BorrowTab({ items, loadingItems, categories }: BorrowTab
     return d.toISOString().split('T')[0];
   }, [settings.defaultReturnDays]);
 
-  // FIX 10 (originally listed as #2) ── pre-fill return date initially and
-  // re-apply defaultReturn whenever settings change, but only if the field
-  // is currently empty (admin intentionally clearing it is still respected).
   useEffect(() => {
     setReturnDate(prev => prev || defaultReturn);
   }, [defaultReturn]);
@@ -417,25 +488,18 @@ export default function BorrowTab({ items, loadingItems, categories }: BorrowTab
   useEffect(() => {
     const liveIds = new Set(items.map(i => i.id));
     setSelected(prev => {
-      const next = prev.filter(s => liveIds.has(s.item.id));
-      // FIX 6 ── queue toasts for anything that was just dropped
+      const next    = prev.filter(s => liveIds.has(s.item.id));
       const dropped = prev.filter(s => !liveIds.has(s.item.id));
       if (dropped.length > 0) {
-        setRemovedToasts(t => [
-          ...t,
-          ...dropped.map(d => ({ id: d.item.id, name: d.item.name })),
-        ]);
+        setRemovedToasts(t => [...t, ...dropped.map(d => ({ id: d.item.id, name: d.item.name }))]);
       }
       return next;
     });
   }, [items]);
 
-  // Auto-dismiss toasts after 6 s
   useEffect(() => {
     if (removedToasts.length === 0) return;
-    const timer = setTimeout(() => {
-      setRemovedToasts(t => t.slice(1));
-    }, 6000);
+    const timer = setTimeout(() => setRemovedToasts(t => t.slice(1)), 6000);
     return () => clearTimeout(timer);
   }, [removedToasts]);
 
@@ -456,7 +520,6 @@ export default function BorrowTab({ items, loadingItems, categories }: BorrowTab
   // ── Selection helpers ─────────────────────────────────────────────────────
 
   const isSelected = (id: string) => selected.some(s => s.item.id === id);
-  const getQty     = (id: string) => selected.find(s => s.item.id === id)?.quantity ?? 1;
 
   function toggle(item: InventoryItem) {
     setSelected(prev =>
@@ -467,7 +530,6 @@ export default function BorrowTab({ items, loadingItems, categories }: BorrowTab
   }
 
   function setQty(itemId: string, qty: number) {
-    // FIX 2 ── cap against the live item's current quantity
     const live = items.find(i => i.id === itemId);
     const max  = live?.quantity ?? 1;
     setSelected(prev => prev.map(s => {
@@ -484,15 +546,11 @@ export default function BorrowTab({ items, loadingItems, categories }: BorrowTab
     setSubmitting(true); setError(null);
     try {
       await submitBorrowRequest(name, dept, contact, selected, borrowDate, returnDate || null, notes);
-
-      // Reset form
       setSelected([]);
       setName(''); setDept(''); setContact('');
       setNotes('');
       setBorrowDate(new Date().toISOString().split('T')[0]);
-      // FIX 10 ── re-apply defaultReturn after submit instead of leaving blank
       setReturnDate(defaultReturn);
-
       setSuccess(true);
       setTimeout(() => setSuccess(false), 4000);
     } catch (err: any) {
@@ -523,11 +581,12 @@ export default function BorrowTab({ items, loadingItems, categories }: BorrowTab
       )}
 
       <div className="grid grid-cols-2 gap-6">
-        {/* ── Item picker ── */}
+
+        {/* ── LEFT: Item picker ── */}
         <div className="card overflow-hidden">
           <div className="px-5 py-4 border-b border-gray-100 space-y-2">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-gray-800">Select Item(s)</h3>
+              <h3 className="text-sm font-semibold text-gray-800">Select Items</h3>
               {selected.length > 0 && (
                 <span className="text-xs font-medium text-purple-700 bg-purple-100 px-2 py-0.5 rounded-full">
                   {selected.length} selected
@@ -535,7 +594,7 @@ export default function BorrowTab({ items, loadingItems, categories }: BorrowTab
               )}
             </div>
             <p className="text-xs text-gray-400">
-              Click the arrow ↓ on any item to see full details, photos &amp; property sticker.
+              Tap an item to select it. Use ↓ for photos, details & property sticker.
             </p>
             <input
               type="text"
@@ -555,7 +614,7 @@ export default function BorrowTab({ items, loadingItems, categories }: BorrowTab
             </select>
           </div>
 
-          <div className="divide-y-0 max-h-[540px] overflow-y-auto">
+          <div className="max-h-[540px] overflow-y-auto">
             {loadingItems ? (
               <div className="py-8 flex items-center justify-center gap-2 text-gray-400 text-sm">
                 <Spinner/>Loading...
@@ -566,143 +625,118 @@ export default function BorrowTab({ items, loadingItems, categories }: BorrowTab
               <ItemRow
                 key={item.id}
                 item={item}
-                liveItem={item}   // FIX 2 ── always pass the live reference
+                liveItem={item}
                 isSelected={isSelected(item.id)}
                 onToggle={() => toggle(item)}
-                quantity={getQty(item.id)}
-                onSetQty={qty => setQty(item.id, qty)}
               />
             ))}
           </div>
-
-          {/* ── Selected summary strip ── */}
-          {selected.length > 0 && (
-            <div className="border-t border-gray-100 px-5 py-3 bg-purple-50">
-              <p className="text-xs font-semibold text-purple-700 mb-2">
-                Selected ({selected.length})
-              </p>
-              {selected.map(s => {
-                // FIX 5 ── summary strip shows name + qty read-only; qty editing is
-                // only in the expanded row panel to avoid duplicate controls.
-                const liveItem = items.find(i => i.id === s.item.id);
-                return (
-                  <div key={s.item.id} className="flex items-center gap-2 mb-1.5">
-                    <div className="w-6 h-6 rounded bg-gray-200 overflow-hidden flex-shrink-0">
-                      {resolvePrimaryImage(s.item)
-                        ? <img src={resolvePrimaryImage(s.item)!} alt={s.item.name} className="w-full h-full object-cover"/>
-                        : <div className="w-full h-full bg-gray-200"/>
-                      }
-                    </div>
-                    <span className="text-xs text-gray-700 flex-1 truncate">{s.item.name}</span>
-                    {/* FIX 5 ── qty displayed as badge only, not editable here */}
-                    {!s.item.isUnique && (
-                      <span className="text-xs text-purple-600 font-semibold bg-purple-100 px-1.5 py-0.5 rounded-full flex-shrink-0">
-                        ×{s.quantity}
-                      </span>
-                    )}
-                    {/* FIX 4 ── consumable indicator in summary strip */}
-                    {s.item.isConsumable && (
-                      <span className="text-xs text-amber-600 font-semibold bg-amber-100 px-1.5 py-0.5 rounded-full flex-shrink-0">
-                        consumable
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => toggle(s.item)}
-                      aria-label={`Remove ${s.item.name}`}
-                      className="text-gray-400 hover:text-red-500 transition flex-shrink-0"
-                    >
-                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/>
-                      </svg>
-                    </button>
-                  </div>
-                );
-              })}
-              <p className="text-xs text-gray-400 mt-2">
-                To adjust quantity, expand the item row above.
-              </p>
-            </div>
-          )}
         </div>
 
-        {/* ── Borrower form ── */}
-        <div className="card p-5">
-          <h3 className="text-sm font-semibold text-gray-800 mb-4">Borrower Information</h3>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Full Name <span className="text-red-500">*</span>
-              </label>
-              <input type="text" required value={name} onChange={e => setName(e.target.value)}
-                placeholder="e.g. Juan dela Cruz" className="input-base"/>
-            </div>
+        {/* ── RIGHT: Borrower form + selected items ── */}
+        <div className="card p-5 flex flex-col gap-5">
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Department <span className="text-red-500">*</span>
-              </label>
-              <input type="text" required value={dept} onChange={e => setDept(e.target.value)}
-                placeholder="e.g. IT Department" className="input-base"/>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Contact Number <span className="text-red-500">*</span>
-              </label>
-              <input type="text" required value={contact} onChange={e => setContact(e.target.value)}
-                placeholder="e.g. 09171234567" className="input-base"/>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Borrow Date <span className="text-red-500">*</span>
-                </label>
-                <input type="date" required value={borrowDate}
-                  onChange={e => setBorrowDate(e.target.value)}
-                  aria-label="Borrow Date" className="input-base"/>
+          {/* ── Selected items with quantity controls — always visible at top ── */}
+          {selected.length > 0 ? (
+            <SelectedItemsPanel
+              selected={selected}
+              liveItems={items}
+              onSetQty={setQty}
+              onRemove={toggle}
+            />
+          ) : (
+            /* Empty state placeholder so the form doesn't jump */
+            <div className="flex flex-col items-center justify-center py-5 px-4 rounded-xl border-2 border-dashed border-gray-200 text-center gap-2">
+              <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center">
+                <svg className="w-5 h-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+                </svg>
               </div>
+              <p className="text-sm font-medium text-gray-500">No items selected yet</p>
+              <p className="text-xs text-gray-400">Pick items from the left to see them here with quantity controls.</p>
+            </div>
+          )}
+
+          {/* Divider */}
+          <div className="h-px bg-gray-100"/>
+
+          {/* ── Borrower information form ── */}
+          <div>
+            <h3 className="text-sm font-semibold text-gray-800 mb-4">Borrower Information</h3>
+            <form onSubmit={handleSubmit} className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Return Date
-                  <span className="text-xs text-gray-400 font-normal ml-1">(optional)</span>
+                  Full Name <span className="text-red-500">*</span>
                 </label>
-                <input type="date" value={returnDate}
-                  onChange={e => setReturnDate(e.target.value)}
-                  aria-label="Return Date" className="input-base"/>
-                {!returnDate
-                  ? <p className="text-xs text-yellow-600 mt-1">⚠️ No date — will show yellow flag on borrowed list</p>
-                  : <p className="text-xs text-gray-400 mt-1">Pre-filled from settings ({settings.defaultReturnDays}d)</p>
+                <input type="text" required value={name} onChange={e => setName(e.target.value)}
+                  placeholder="e.g. Juan dela Cruz" className="input-base"/>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Department <span className="text-red-500">*</span>
+                </label>
+                <input type="text" required value={dept} onChange={e => setDept(e.target.value)}
+                  placeholder="e.g. IT Department" className="input-base"/>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Contact Number <span className="text-red-500">*</span>
+                </label>
+                <input type="text" required value={contact} onChange={e => setContact(e.target.value)}
+                  placeholder="e.g. 09171234567" className="input-base"/>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Borrow Date <span className="text-red-500">*</span>
+                  </label>
+                  <input type="date" required value={borrowDate}
+                    onChange={e => setBorrowDate(e.target.value)}
+                    className="input-base"/>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Return Date
+                    <span className="text-xs text-gray-400 font-normal ml-1">(optional)</span>
+                  </label>
+                  <input type="date" value={returnDate}
+                    onChange={e => setReturnDate(e.target.value)}
+                    className="input-base"/>
+                  {!returnDate
+                    ? <p className="text-xs text-yellow-600 mt-1">⚠️ No date set — will show a yellow flag</p>
+                    : <p className="text-xs text-gray-400 mt-1">Pre-filled ({settings.defaultReturnDays}d default)</p>
+                  }
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Notes <span className="text-xs text-gray-400 font-normal">(optional)</span>
+                </label>
+                <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={2}
+                  placeholder="Any notes about this borrow..." className="input-base resize-none"/>
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitting || selected.length === 0}
+                className="btn-primary w-full py-3"
+              >
+                {submitting
+                  ? <><Spinner/> Submitting...</>
+                  : selected.length === 0
+                    ? 'Select at least one item'
+                    : `Confirm Borrow — ${selected.length} item${selected.length > 1 ? 's' : ''}`
                 }
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Notes <span className="text-xs text-gray-400 font-normal">(optional)</span>
-              </label>
-              <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={2}
-                placeholder="Any notes about this borrow..." className="input-base resize-none"/>
-            </div>
-
-            <button
-              type="submit"
-              disabled={submitting || selected.length === 0}
-              className="btn-primary w-full py-3"
-            >
-              {submitting
-                ? <><Spinner/> Submitting...</>
-                : selected.length === 0
-                  ? 'Select at least one item'
-                  : `Confirm Borrow (${selected.length} item${selected.length > 1 ? 's' : ''})`
-              }
-            </button>
-          </form>
+              </button>
+            </form>
+          </div>
         </div>
       </div>
 
-      {/* FIX 6 ── removed-item toast notifications */}
       <RemovedItemToast
         items={removedToasts}
         onDismiss={id => setRemovedToasts(t => t.filter(x => x.id !== id))}
