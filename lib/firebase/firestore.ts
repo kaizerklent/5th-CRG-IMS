@@ -15,6 +15,7 @@ import {
   VehicleExpense,
   CustomCategory,
   VendorReturn,
+  OrgPOL,
   VehiclePOL,
   POLTransaction,
   VehicleUsage,
@@ -535,20 +536,42 @@ export async function submitVendorReturn(
 
 // ─── Vehicle POL ──────────────────────────────────────────────────────────────
 
-export function subscribeVehiclePOL(
-  vehicleId: string,
-  cb: (pol: VehiclePOL | null) => void
+// ─── Org-level POL pool ───────────────────────────────────────────────────────
+// The government issues a quarterly fuel allocation to the organisation as a
+// whole — not per vehicle. The shared pool lives at orgPOL/default.
+// Individual vehicles dispense from this pool; each dispense is recorded both
+// in orgPOL/default/polHistory (org-wide audit) and in
+// vehiclePOL/{vehicleId}/polHistory (per-vehicle history).
+
+const ORG_POL_DOC = 'default';
+
+export function subscribeOrgPOL(
+  cb: (pol: OrgPOL) => void
 ): Unsubscribe {
   return onSnapshot(
-    doc(db, 'vehiclePOL', vehicleId),
+    doc(db, 'orgPOL', ORG_POL_DOC),
     snap => {
-      if (!snap.exists()) { cb(null); return; }
-      cb({ vehicleId, fuels: snap.data().fuels ?? {} } as VehiclePOL);
+      if (!snap.exists()) { cb({ fuels: {} }); return; }
+      cb({ fuels: snap.data().fuels ?? {} } as OrgPOL);
     }
   );
 }
 
-export function subscribePOLHistory(
+/** Org-wide history — all top-ups and all vehicle dispenses. */
+export function subscribeOrgPOLHistory(
+  cb: (history: POLTransaction[]) => void
+): Unsubscribe {
+  return onSnapshot(
+    query(
+      collection(db, 'orgPOL', ORG_POL_DOC, 'polHistory'),
+      orderBy('createdAt', 'desc')
+    ),
+    snap => cb(snap.docs.map(d => ({ id: d.id, ...d.data() } as POLTransaction)))
+  );
+}
+
+/** Per-vehicle history — only dispenses for that vehicle. */
+export function subscribeVehiclePOLHistory(
   vehicleId: string,
   cb: (history: POLTransaction[]) => void
 ): Unsubscribe {
@@ -561,110 +584,289 @@ export function subscribePOLHistory(
   );
 }
 
-export async function initVehiclePOL(vehicleId: string): Promise<void> {
-  const ref  = doc(db, 'vehiclePOL', vehicleId);
+/** Ensure the orgPOL/default document exists. */
+export async function initOrgPOL(): Promise<void> {
+  const ref  = doc(db, 'orgPOL', ORG_POL_DOC);
   const snap = await getDoc(ref);
-  if (!snap.exists()) {
-    await setDoc(ref, { fuels: {} });
-  }
+  if (!snap.exists()) await setDoc(ref, { fuels: {} });
 }
 
-export async function addPOLFuelType(
-  vehicleId: string, vehicleName: string,
-  fuelName: string, initialLiters: number, adminName: string
+/**
+ * Add a new fuel type to the org pool with an initial quarterly allocation.
+ * Writes to orgPOL/default and logs to the org-wide polHistory.
+ */
+export async function addOrgPOLFuelType(
+  fuelName:     string,
+  totalLiters:  number,
+  quarter:      string,
+  adminName:    string,
 ): Promise<void> {
   const trimmed = fuelName.trim();
   const batch   = writeBatch(db);
 
-  const polRef = doc(db, 'vehiclePOL', vehicleId);
+  const orgRef = doc(db, 'orgPOL', ORG_POL_DOC);
   batch.set(
-    polRef,
-    { fuels: { [trimmed]: { balance: initialLiters, allocation: initialLiters } } },
+    orgRef,
+    {
+      fuels: {
+        [trimmed]: {
+          balance:    totalLiters,
+          allocation: totalLiters,
+          quarter,
+          updatedAt:  serverTimestamp(),
+        },
+      },
+    },
     { merge: true }
   );
 
-  const histRef = doc(collection(db, 'vehiclePOL', vehicleId, 'polHistory'));
+  const histRef = doc(collection(db, 'orgPOL', ORG_POL_DOC, 'polHistory'));
   batch.set(histRef, {
-    type:      'add',
-    fuel:      trimmed,
-    liters:    initialLiters,
-    note:      'Initial allocation',
-    date:      new Date().toISOString().split('T')[0],
-    balance:   initialLiters,
+    type:         'add',
+    fuel:         trimmed,
+    liters:       totalLiters,
+    note:         `Quarterly allocation — ${quarter}`,
+    date:         new Date().toISOString().split('T')[0],
+    balance:      totalLiters,
+    vehicleId:    '',
+    vehicleName:  'Organisation',
     adminName,
-    createdAt: serverTimestamp(),
+    slipNumber:   '',
+    daNumber:     '',
+    documentUrls: [],
+    createdAt:    serverTimestamp(),
   });
 
   await batch.commit();
 
   await logHistory({
     action:   'polTransaction',
-    itemId:   vehicleId,
-    itemName: vehicleName,
+    itemId:   ORG_POL_DOC,
+    itemName: `Org POL — ${trimmed}`,
     adminName,
-    details:  `Added fuel type "${trimmed}" with ${initialLiters} L allocation for ${vehicleName}`,
+    details:  `Added quarterly allocation of ${totalLiters} L of ${trimmed} (${quarter})`,
   });
 }
 
-export async function removePOLFuelType(
-  vehicleId: string, vehicleName: string, fuelName: string, adminName: string
+/**
+ * Top up an existing fuel type in the org pool (mid-quarter supplemental).
+ */
+export async function topUpOrgPOLFuel(
+  fuelName:      string,
+  liters:        number,
+  note:          string,
+  quarter:       string,
+  currentPool:   OrgPOL,
+  adminName:     string,
 ): Promise<void> {
-  await updateDoc(doc(db, 'vehiclePOL', vehicleId), {
+  const fuel = currentPool.fuels[fuelName];
+  if (!fuel) throw new Error(`Fuel type "${fuelName}" not found in org pool.`);
+
+  const newBalance    = fuel.balance + liters;
+  const newAllocation = fuel.allocation + liters;
+  const batch         = writeBatch(db);
+
+  batch.update(doc(db, 'orgPOL', ORG_POL_DOC), {
+    [`fuels.${fuelName}.balance`]:    newBalance,
+    [`fuels.${fuelName}.allocation`]: newAllocation,
+    [`fuels.${fuelName}.quarter`]:    quarter,
+    [`fuels.${fuelName}.updatedAt`]:  serverTimestamp(),
+  });
+
+  const histRef = doc(collection(db, 'orgPOL', ORG_POL_DOC, 'polHistory'));
+  batch.set(histRef, {
+    type:         'add',
+    fuel:         fuelName,
+    liters,
+    note:         note || `Top-up — ${quarter}`,
+    date:         new Date().toISOString().split('T')[0],
+    balance:      newBalance,
+    vehicleId:    '',
+    vehicleName:  'Organisation',
+    adminName,
+    slipNumber:   '',
+    daNumber:     '',
+    documentUrls: [],
+    createdAt:    serverTimestamp(),
+  });
+
+  await batch.commit();
+
+  await logHistory({
+    action:   'polTransaction',
+    itemId:   ORG_POL_DOC,
+    itemName: `Org POL — ${fuelName}`,
+    adminName,
+    details:  `Topped up org pool: +${liters} L of ${fuelName}. New balance: ${newBalance} L`,
+  });
+}
+
+/**
+ * Remove a fuel type from the org pool entirely.
+ * History entries are preserved.
+ */
+export async function removeOrgPOLFuelType(
+  fuelName:  string,
+  adminName: string,
+): Promise<void> {
+  await updateDoc(doc(db, 'orgPOL', ORG_POL_DOC), {
     [`fuels.${fuelName}`]: deleteField(),
   });
   await logHistory({
     action:   'polTransaction',
-    itemId:   vehicleId,
-    itemName: vehicleName,
+    itemId:   ORG_POL_DOC,
+    itemName: `Org POL — ${fuelName}`,
     adminName,
-    details:  `Removed fuel type "${fuelName}" from ${vehicleName}`,
+    details:  `Removed fuel type "${fuelName}" from org pool`,
   });
 }
 
-export async function recordPOLTransaction(
-  vehicleId:   string,
-  vehicleName: string,
-  type:        'add' | 'dispense',
-  fuelName:    string,
-  liters:      number,
-  note:        string,
-  currentPOL:  VehiclePOL,
-  adminName:   string
+/**
+ * Dispense fuel from the org pool to a specific vehicle.
+ * Deducts from orgPOL/default and writes history to both:
+ *   - orgPOL/default/polHistory  (org-wide audit trail)
+ *   - vehiclePOL/{vehicleId}/polHistory  (per-vehicle view)
+ */
+export async function dispenseOrgPOLToVehicle(
+  vehicleId:     string,
+  vehicleName:   string,
+  fuelName:      string,
+  liters:        number,
+  note:          string,
+  currentPool:   OrgPOL,
+  adminName:     string,
+  slipNumber?:   string,
+  documentUrls?: string[],
+  daNumber?:     string,
 ): Promise<void> {
-  const fuel = currentPOL.fuels[fuelName];
-  if (!fuel) throw new Error(`Fuel type "${fuelName}" not found.`);
-  if (type === 'dispense' && liters > fuel.balance)
-    throw new Error(`Only ${fuel.balance} L available for ${fuelName}.`);
+  const fuel = currentPool.fuels[fuelName];
+  if (!fuel) throw new Error(`Fuel type "${fuelName}" not found in org pool.`);
+  if (liters > fuel.balance)
+    throw new Error(`Only ${fuel.balance.toLocaleString()} L of ${fuelName} remaining in the org pool.`);
 
-  const newBalance    = type === 'dispense' ? fuel.balance - liters : fuel.balance + liters;
-  const newAllocation = type === 'add' ? Math.max(fuel.allocation, newBalance) : fuel.allocation;
+  const newBalance = fuel.balance - liters;
+  const today      = new Date().toISOString().split('T')[0];
+  const batch      = writeBatch(db);
 
-  const batch = writeBatch(db);
-
-  batch.update(doc(db, 'vehiclePOL', vehicleId), {
-    [`fuels.${fuelName}.balance`]:    newBalance,
-    [`fuels.${fuelName}.allocation`]: newAllocation,
+  // 1 — Deduct from org pool
+  batch.update(doc(db, 'orgPOL', ORG_POL_DOC), {
+    [`fuels.${fuelName}.balance`]:   newBalance,
+    [`fuels.${fuelName}.updatedAt`]: serverTimestamp(),
   });
 
-  const histRef = doc(collection(db, 'vehiclePOL', vehicleId, 'polHistory'));
-  batch.set(histRef, {
-    type, fuel: fuelName, liters,
-    note:      note || '',
-    date:      new Date().toISOString().split('T')[0],
-    balance:   newBalance,
+  const histPayload = {
+    type:         'dispense',
+    fuel:         fuelName,
+    liters,
+    note:         note         || '',
+    date:         today,
+    balance:      newBalance,
+    vehicleId,
+    vehicleName,
     adminName,
-    createdAt: serverTimestamp(),
-  });
+    slipNumber:   slipNumber   || '',
+    daNumber:     daNumber     || '',
+    documentUrls: documentUrls ?? [],
+    createdAt:    serverTimestamp(),
+  };
+
+  // 2 — Org-wide history entry
+  const orgHistRef = doc(collection(db, 'orgPOL', ORG_POL_DOC, 'polHistory'));
+  batch.set(orgHistRef, histPayload);
+
+  // 3 — Per-vehicle history entry (ensure parent doc exists via merge)
+  const vehRef = doc(db, 'vehiclePOL', vehicleId);
+  batch.set(vehRef, {}, { merge: true });
+  const vehHistRef = doc(collection(db, 'vehiclePOL', vehicleId, 'polHistory'));
+  batch.set(vehHistRef, histPayload);
 
   await batch.commit();
+
+  const slipNote = slipNumber ? ` | Slip: ${slipNumber}` : '';
+  const daNote   = daNumber   ? ` | DA: ${daNumber}`     : '';
 
   await logHistory({
     action:   'polTransaction',
     itemId:   vehicleId,
     itemName: vehicleName,
     adminName,
-    details:  `${type === 'add' ? 'Topped up' : 'Dispensed'} ${liters} L of ${fuelName} for ${vehicleName}. New balance: ${newBalance} L`,
+    details:  `Dispensed ${liters} L of ${fuelName} to ${vehicleName}. Org pool remaining: ${newBalance} L${slipNote}${daNote}`,
   });
+}
+
+// ─── Legacy stubs — kept so VehicleTab.tsx compiled refs don't break ──────────
+// These are no-ops that forward to the new org-pool functions where possible.
+
+/** @deprecated Use subscribeOrgPOL instead */
+export function subscribeVehiclePOL(
+  vehicleId: string,
+  cb: (pol: VehiclePOL | null) => void
+): Unsubscribe {
+  // Return an empty VehiclePOL so old callers don't crash
+  return onSnapshot(
+    doc(db, 'vehiclePOL', vehicleId),
+    snap => cb(snap.exists()
+      ? { vehicleId, fuels: snap.data().fuels ?? {} } as VehiclePOL
+      : null
+    )
+  );
+}
+
+/** @deprecated Use subscribeVehiclePOLHistory instead */
+export function subscribePOLHistory(
+  vehicleId: string,
+  cb: (history: POLTransaction[]) => void
+): Unsubscribe {
+  return subscribeVehiclePOLHistory(vehicleId, cb);
+}
+
+/** @deprecated No longer needed — org pool is initialised globally */
+export async function initVehiclePOL(vehicleId: string): Promise<void> {
+  await initOrgPOL();
+}
+
+/** @deprecated Use addOrgPOLFuelType instead */
+export async function addPOLFuelType(
+  vehicleId: string, vehicleName: string,
+  fuelName: string, initialLiters: number, adminName: string
+): Promise<void> {
+  await addOrgPOLFuelType(fuelName, initialLiters, 'Q1', adminName);
+}
+
+/** @deprecated Use removeOrgPOLFuelType instead */
+export async function removePOLFuelType(
+  vehicleId: string, vehicleName: string, fuelName: string, adminName: string
+): Promise<void> {
+  await removeOrgPOLFuelType(fuelName, adminName);
+}
+
+/** @deprecated Use dispenseOrgPOLToVehicle instead */
+export async function recordPOLTransaction(
+  vehicleId:     string,
+  vehicleName:   string,
+  type:          'add' | 'dispense',
+  fuelName:      string,
+  liters:        number,
+  note:          string,
+  currentPOL:    VehiclePOL,
+  adminName:     string,
+  slipNumber?:   string,
+  documentUrls?: string[],
+  daNumber?:     string,
+): Promise<void> {
+  // Shim: build a minimal OrgPOL from the legacy VehiclePOL shape
+  const shimPool: OrgPOL = { fuels: {} };
+  Object.entries(currentPOL.fuels).forEach(([k, v]) => {
+    shimPool.fuels[k] = { ...v, quarter: '', updatedAt: null };
+  });
+  if (type === 'dispense') {
+    await dispenseOrgPOLToVehicle(
+      vehicleId, vehicleName, fuelName, liters, note,
+      shimPool, adminName, slipNumber, documentUrls, daNumber,
+    );
+  } else {
+    await topUpOrgPOLFuel(fuelName, liters, note, '', shimPool, adminName);
+  }
 }
 
 // ─── Vehicle Usage Log ────────────────────────────────────────────────────────

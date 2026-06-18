@@ -81,7 +81,6 @@ export interface Vehicle {
   plateNumber: string;
   type: string;
   year: string;
-  // assignedDriver REMOVED — use VehicleUsage for per-trip driver tracking
   notes: string;
   createdAt: Timestamp | null;
 }
@@ -101,19 +100,39 @@ export interface VehicleExpense {
   createdAt: Timestamp | null;
 }
 
-// ─── Vehicle POL ──────────────────────────────────────────────────────────────
+// ─── Org-level POL pool ───────────────────────────────────────────────────────
+// The government issues a quarterly allocation to the organisation as a whole.
+// This single shared pool is stored at orgPOL/default in Firestore.
+// All vehicles dispense from this pool; individual vehicle history is kept
+// in vehiclePOL/{vehicleId}/polHistory subcollections.
 
-export interface FuelAllocation {
-  balance: number;    // current litres remaining
-  allocation: number; // ceiling / total allocated
+export interface OrgFuelAllocation {
+  balance: number;       // litres remaining across all vehicles
+  allocation: number;    // total litres received this quarter
+  quarter: string;       // e.g. "Q2 2025"
+  updatedAt: Timestamp | null;
 }
+
+export interface OrgPOL {
+  fuels: {
+    [fuelName: string]: OrgFuelAllocation;
+  };
+}
+
+// ─── Vehicle POL (kept for per-vehicle history only) ──────────────────────────
+// vehiclePOL/{vehicleId} still exists but only as a parent for the
+// polHistory subcollection. The fuel balance lives on OrgPOL now.
 
 export interface VehiclePOL {
   vehicleId: string;
-  fuels: {
-    [fuelName: string]: FuelAllocation;
+  fuels: {                // legacy — kept so old code doesn't break at compile time
+    [fuelName: string]: { balance: number; allocation: number };
   };
 }
+
+// ─── POL Transaction ──────────────────────────────────────────────────────────
+// Written to vehiclePOL/{vehicleId}/polHistory for per-vehicle history,
+// AND to orgPOL/default/polHistory for the org-wide audit trail.
 
 export interface POLTransaction {
   id: string;
@@ -121,10 +140,13 @@ export interface POLTransaction {
   fuel: string;
   liters: number;
   note: string;
-  slipNo?: string;     // gas slip or DA number
-  docs?: string[];     // document URLs
-  date: string;        // YYYY-MM-DD
-  balance: number;     // balance AFTER this transaction
+  slipNumber: string;      // gas slip number   e.g. "GS-0042"
+  daNumber: string;        // delivery advice   e.g. "DA-2024-001"
+  documentUrls: string[];  // uploaded gas slip / DA photo URLs
+  date: string;            // YYYY-MM-DD
+  balance: number;         // org pool balance AFTER this transaction
+  vehicleId: string;       // which vehicle dispensed (empty string for top-ups)
+  vehicleName: string;     // display name of vehicle
   adminName: string;
   createdAt: Timestamp | null;
 }
@@ -136,7 +158,7 @@ export interface VehicleUsage {
   vehicleId: string;
   vehicleName: string;
   driver: string;
-  date: string;        // YYYY-MM-DD
+  date: string;
   destination: string;
   purpose: string;
   mileage: number | null;
