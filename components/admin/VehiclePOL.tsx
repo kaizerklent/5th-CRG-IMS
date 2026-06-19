@@ -8,6 +8,7 @@ import {
   topUpOrgPOLFuel, dispenseOrgPOLToVehicle,
 } from '@/lib/firebase/firestore';
 import { uploadToCloudinary } from '@/lib/cloudinary';
+import { exportPOLTransactions } from '@/lib/utils/exportXLSX';
 
 const LOW_PCT = 20;
 
@@ -738,6 +739,27 @@ export default function VehiclePOLComponent({ vehicles, loading, initialVehicleI
                     </div>
                   )}
 
+                  {/* Vehicle — only needed for dispense. Kept in sync with the
+                      switcher above: picking a vehicle here also updates the
+                      switcher, and vice versa, since both read/write selectedVId. */}
+                  {txType === 'dispense' && (
+                    <div>
+                      <label className="block text-xs font-medium text-gray-700 mb-1">
+                        Vehicle <span className="text-red-500">*</span>
+                      </label>
+                      <select
+                        value={selectedVId ?? ''}
+                        onChange={e => setSelectedVId(e.target.value || null)}
+                        className="input-base bg-white"
+                      >
+                        <option value="">Select vehicle</option>
+                        {vehicles.map(v => (
+                          <option key={v.id} value={v.id}>{v.name} — {v.plateNumber}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
                   {/* Fuel type */}
                   <div>
                     <label className="block text-xs font-medium text-gray-700 mb-1">Fuel type</label>
@@ -886,8 +908,17 @@ export default function VehiclePOLComponent({ vehicles, loading, initialVehicleI
               <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-gray-800">
                   {selectedVehicle?.name ?? 'Vehicle'} — Transaction History
+                  <span className="ml-2 text-xs text-gray-400 font-normal">{history.length} records</span>
                 </h3>
-                <span className="text-xs text-gray-400">{history.length} records</span>
+                <button
+                  onClick={() => exportPOLTransactions(history, selectedVehicle?.name)}
+                  className="btn-secondary flex items-center gap-2 text-sm"
+                >
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                  </svg>
+                  Export XLSX
+                </button>
               </div>
               <div className="divide-y divide-gray-50">
                 {history.map(h => (

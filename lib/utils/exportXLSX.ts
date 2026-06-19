@@ -1,7 +1,7 @@
 import * as XLSX from 'xlsx';
 import {
   InventoryItem, BorrowRequest, Vehicle, VehicleExpense,
-  VendorReturn, AdminHistory,
+  VendorReturn, AdminHistory, POLTransaction,
 } from '@/lib/types/inventory';
 
 function download(wb: XLSX.WorkBook, filename: string) {
@@ -167,4 +167,38 @@ export function exportHistory(logs: AdminHistory[]) {
     { wch: 12 }, { wch: 30 }, { wch: 50 }, { wch: 24 }, { wch: 22 },
   ]);
   download(wb, `5th-CRG-Admin-History-${today()}.xlsx`);
+}
+
+// ─── POL Transactions (fuel allocation / dispense history) ────────────────────
+// Works for both a single vehicle's history (pass that vehicle's transactions)
+// or the full org-wide history (pass orgPOL/default/polHistory transactions).
+// 'Vehicle' reads "Organisation" for top-ups, since those aren't tied to a
+// specific vehicle.
+
+export function exportPOLTransactions(transactions: POLTransaction[], scopeLabel?: string) {
+  const rows = transactions.map(t => ({
+    'Date':               t.date,
+    'Type':                t.type === 'add' ? 'Top Up' : 'Dispense',
+    'Fuel':                t.fuel,
+    'Litres':              t.liters,
+    'Vehicle':             t.vehicleName || 'Organisation',
+    'Balance After (L)':   t.balance,
+    'DA Number':           t.daNumber || '',
+    'Slip Number':         t.slipNumber || '',
+    'Note':                t.note || '',
+    'Documents':           t.documentUrls?.length ?? 0,
+    'Recorded By':         t.adminName,
+    'Date & Time':         t.createdAt?.toDate
+      ? t.createdAt.toDate().toISOString()
+      : (t.createdAt?.toString() || ''),
+  }));
+
+  const wb = XLSX.utils.book_new();
+  sheet(wb, 'POL Transactions', rows, [
+    { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 10 },
+    { wch: 22 }, { wch: 16 }, { wch: 18 }, { wch: 16 },
+    { wch: 35 }, { wch: 12 }, { wch: 20 }, { wch: 24 },
+  ]);
+  const suffix = scopeLabel ? `-${scopeLabel.replace(/\s+/g, '-')}` : '';
+  download(wb, `5th-CRG-POL-Transactions${suffix}-${today()}.xlsx`);
 }

@@ -7,13 +7,15 @@ import {
   subscribeInventory, subscribeAllBorrows, subscribeCategories,
   addCategory, deleteCategory, updateCategory,
   addSubCategory, deleteSubCategory, renameSubCategory,
+  subscribeOrgPOLHistory,
 } from '@/lib/firebase/firestore';
-import { InventoryItem, BorrowRequest, AdminHistory, CustomCategory } from '@/lib/types/inventory';
+import { InventoryItem, BorrowRequest, AdminHistory, CustomCategory, POLTransaction } from '@/lib/types/inventory';
 import { collection, query, orderBy, onSnapshot, limit } from 'firebase/firestore';
 import { db } from '@/lib/firebase/firebaseConfig';
 import {
   SystemSettings, DEFAULT_SETTINGS, loadSystemSettings, saveSystemSettings,
 } from '@/lib/hooks/useSystemSettings';
+import { exportPOLTransactions } from '@/lib/utils/exportXLSX';
 
 // ─── Shared helpers ───────────────────────────────────────────────────────────
 
@@ -757,14 +759,17 @@ function AuditLogSection() {
 function DataExportSection() {
   const [inventory, setInventory]   = useState<InventoryItem[]>([]);
   const [borrows, setBorrows]       = useState<BorrowRequest[]>([]);
+  const [polHistory, setPolHistory] = useState<POLTransaction[]>([]);
   const [loadingInv, setLoadingInv] = useState(true);
   const [loadingBor, setLoadingBor] = useState(true);
+  const [loadingPol, setLoadingPol] = useState(true);
   const [exporting, setExporting]   = useState<string | null>(null);
 
   useEffect(() => {
     const u1 = subscribeInventory(d => { setInventory(d); setLoadingInv(false); });
     const u2 = subscribeAllBorrows(d => { setBorrows(d); setLoadingBor(false); });
-    return () => { u1(); u2(); };
+    const u3 = subscribeOrgPOLHistory(d => { setPolHistory(d); setLoadingPol(false); });
+    return () => { u1(); u2(); u3(); };
   }, []);
 
   function downloadXLSX(filename: string, rows: string[][], headers: string[]) {
@@ -824,14 +829,22 @@ function DataExportSection() {
     } finally { setExporting(null); }
   }
 
-  const loading = loadingInv || loadingBor;
+  async function exportPOL() {
+    setExporting('pol');
+    try {
+      exportPOLTransactions(polHistory, 'Org-Wide');
+    } finally { setExporting(null); }
+  }
+
+  const loading = loadingInv || loadingBor || loadingPol;
   const exports = [
     { key: 'inventory', label: 'Full Inventory',     desc: `${inventory.length} items`,                                  color: 'purple', icon: 'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4', action: exportInv },
     { key: 'approved',  label: 'Active Borrows',     desc: `${borrows.filter(b=>b.status==='Approved').length} records`, color: 'blue',   icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2', action: () => exportBorrows('Approved') },
     { key: 'returned',  label: 'Returned Records',   desc: `${borrows.filter(b=>b.status==='Returned').length} records`, color: 'green',  icon: 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z', action: () => exportBorrows('Returned') },
     { key: 'all',       label: 'All Borrow History', desc: `${borrows.length} total records`,                            color: 'gray',   icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z', action: () => exportBorrows() },
+    { key: 'pol',       label: 'POL Transactions',   desc: `${polHistory.length} records (org-wide)`,                    color: 'teal',   icon: 'M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z', action: exportPOL },
   ];
-  const colorMap: Record<string,string> = { purple:'bg-purple-100 text-purple-700', blue:'bg-blue-100 text-blue-700', green:'bg-green-100 text-green-700', gray:'bg-gray-100 text-gray-700' };
+  const colorMap: Record<string,string> = { purple:'bg-purple-100 text-purple-700', blue:'bg-blue-100 text-blue-700', green:'bg-green-100 text-green-700', gray:'bg-gray-100 text-gray-700', teal:'bg-teal-100 text-teal-700' };
 
   return (
     <div className="pt-4">
