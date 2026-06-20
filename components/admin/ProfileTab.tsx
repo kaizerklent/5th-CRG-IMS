@@ -1110,11 +1110,11 @@ function ProfileSection({ user }: { user: any }) {
 // ─── Developer Contacts ────────────────────────────────────────────────────────
 
 const DEVELOPER_CONTACTS = [
-  { name: 'Kaizer Klent Auceran', email: 'juan.delacruz@placeholder.com', phone: '+63 917 123 4567', github: 'https://github.com/juandelacruz' },
+  { name: 'Kaizer Klent Auceran', email: '-', phone: '-', github: 'https://github.com/kaizerklent' },
   { name: 'Keshier Jan Pialan',         email: 'keshierjanpilan@gmail.com',  phone: '09566932152', github: 'https://github.com/Kjans4' },
-  { name: 'Ghimby Fabian',    email: 'carlos.reyes@placeholder.com',  phone: '+63 919 345 6789', github: 'https://github.com/carlosreyes' },
-  { name: 'Mariel Inojales',    email: 'ana.gonzales@placeholder.com',  phone: '+63 920 456 7890', github: 'https://github.com/anagonzales' },
-  { name: 'Ivanne Marie Obediente',    email: 'ramon.torres@placeholder.com',  phone: '+63 921 567 8901', github: 'https://github.com/ramontorres' },
+  { name: 'Ghimby Fabian',    email: '-',  phone: '-', github: '-' },
+  { name: 'Mariel Inojales',    email: '-',  phone: '-', github: '-' },
+  { name: 'Ivanne Marie Obediente',    email: '-',  phone: '-', github: '-' },
 ];
 
 function DeveloperCard({ dev }: { dev: typeof DEVELOPER_CONTACTS[0] }) {
