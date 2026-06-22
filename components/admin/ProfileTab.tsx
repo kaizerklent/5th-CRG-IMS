@@ -1110,10 +1110,10 @@ function ProfileSection({ user }: { user: any }) {
 // ─── Developer Contacts ────────────────────────────────────────────────────────
 
 const DEVELOPER_CONTACTS = [
-  { name: 'Kaizer Klent Auceran', email: '-', phone: '-', github: 'https://github.com/kaizerklent' },
+  { name: 'Kaizer Klent Auceran', email: 'kaizerklentauceran@gmail.com', phone: '09974164343', github: 'https://github.com/kaizerklent' },
   { name: 'Keshier Jan Pialan',         email: 'keshierjanpilan@gmail.com',  phone: '09566932152', github: 'https://github.com/Kjans4' },
-  { name: 'Ghimby Fabian',    email: '-',  phone: '-', github: '-' },
-  { name: 'Mariel Inojales',    email: '-',  phone: '-', github: '-' },
+  { name: 'Ghimby Fabian',    email: 'ghimybfabian@gmail.com ',  phone: '09659921415', github: '-' },
+  { name: 'Mariel Inojales',    email: 'mariel.inoj@gmail.com',  phone: '09500505289', github: 'https://github.com/Marsinoj' },
   { name: 'Ivanne Marie Obediente',    email: '-',  phone: '-', github: '-' },
 ];
 
